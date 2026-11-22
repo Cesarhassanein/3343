@@ -3,33 +3,49 @@ import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../auth/presentation/screens/login_screen.dart';
+import '../../../auth/presentation/screens/register_screen.dart';
 import 'chat_appearance_settings_screen.dart';
 import 'chat_folders_settings_screen.dart';
 import 'reels_main_settings_screen.dart';
-import '../../../../core/widgets/wadiq_avatar.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  final bool? initialDarkMode;
+  const SettingsScreen({super.key, this.initialDarkMode});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  late bool _isDarkMode;
   bool _retentionAlerts = true;
   bool _soundEnabled = true;
-  bool _mediaAutoDownload = false;
-  String _cacheSize = "42.5 MB";
+  bool _mediaAutoDownload = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final uri = Uri.base;
+    if (uri.queryParameters.containsKey('theme')) {
+      _isDarkMode = uri.queryParameters['theme'] != 'light';
+    } else {
+      _isDarkMode = widget.initialDarkMode ?? AuthSessionTheme.isDarkMode;
+    }
+  }
 
   void _showEditProfileDialog() {
     final user = AuthService.instance.currentUser;
-    final nameController = TextEditingController(text: user.fullName);
+    final nameController = TextEditingController(text: user.fullName.isNotEmpty ? user.fullName : "طالب جامعي");
     final bioController = TextEditingController(text: user.bio ?? '');
+
+    final isDark = _isDarkMode;
+    final menuBg = isDark ? const Color(0xFF0D171E) : Colors.white;
+    final textColor = isDark ? Colors.white : const Color(0xFF1C2A20);
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: WadiqColors.cardSurface,
+      backgroundColor: menuBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -43,42 +59,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("تعديل الملف الشخصي", style: WadiqTypography.titleLarge),
                   IconButton(
-                    icon: const Icon(Icons.close, color: WadiqColors.textMuted),
+                    icon: const Icon(Icons.close, color: Colors.grey),
                     onPressed: () => Navigator.pop(ctx),
                   ),
+                  Text("تعديل الملف الشخصي",
+                      style: TextStyle(color: textColor, fontWeight: FontWeight.bold, fontSize: 18, fontFamily: 'Cairo')),
                 ],
               ),
               const SizedBox(height: 16),
-              Text("الاسم الكامل الأكاديمي:", style: WadiqTypography.caption),
+              Text("الاسم الكامل الأكاديمي:",
+                  textAlign: TextAlign.right, style: TextStyle(color: textColor, fontSize: 13, fontFamily: 'Cairo')),
               const SizedBox(height: 6),
               TextField(
                 controller: nameController,
-                style: const TextStyle(color: Colors.white),
+                textAlign: TextAlign.right,
+                style: TextStyle(color: textColor, fontFamily: 'Cairo'),
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: WadiqColors.elevatedSurface,
+                  fillColor: isDark ? const Color(0xFF13222B) : const Color(0xFFF0F5F2),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                 ),
               ),
               const SizedBox(height: 14),
-              Text("نبذة / الكلية والتخصص:", style: WadiqTypography.caption),
+              Text("نبذة / التخصص:",
+                  textAlign: TextAlign.right, style: TextStyle(color: textColor, fontSize: 13, fontFamily: 'Cairo')),
               const SizedBox(height: 6),
               TextField(
                 controller: bioController,
+                textAlign: TextAlign.right,
                 maxLines: 2,
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: textColor, fontFamily: 'Cairo'),
                 decoration: InputDecoration(
                   hintText: "مثال: طالب علوم الحاسوب • جامعة بغداد",
-                  hintStyle: const TextStyle(color: WadiqColors.textMuted),
+                  hintStyle: const TextStyle(color: Colors.grey),
                   filled: true,
-                  fillColor: WadiqColors.elevatedSurface,
+                  fillColor: isDark ? const Color(0xFF13222B) : const Color(0xFFF0F5F2),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                 ),
               ),
@@ -88,11 +109,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 height: 48,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: WadiqColors.primaryAmber,
-                    foregroundColor: Colors.black,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    backgroundColor: const Color(0xFF759D80),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
                   ),
-                  child: const Text("حفظ التغييرات", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  child: const Text("حفظ التغييرات", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, fontFamily: 'Cairo')),
                   onPressed: () async {
                     final newName = nameController.text.trim();
                     final newBio = bioController.text.trim();
@@ -104,8 +125,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text("تم تحديث الملف الشخصي بنجاح!"),
-                          backgroundColor: WadiqColors.success,
+                          content: Text("تم تحديث الملف الشخصي بنجاح!", style: TextStyle(fontFamily: 'Cairo')),
+                          duration: Duration(seconds: 1),
                         ),
                       );
                     }
@@ -120,28 +141,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _confirmLogout() {
+    final isDark = _isDarkMode;
+    final menuBg = isDark ? const Color(0xFF0D171E) : Colors.white;
+    final textColor = isDark ? Colors.white : const Color(0xFF1C2A20);
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: WadiqColors.cardSurface,
+        backgroundColor: menuBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text("تسجيل الخروج", style: WadiqTypography.titleLarge),
+        title: Text("تسجيل الخروج", textAlign: TextAlign.right, style: TextStyle(color: textColor, fontFamily: 'Cairo')),
         content: Text(
           "هل أنت متأكد من رغبتك في تسجيل الخروج من حسابك؟",
-          style: WadiqTypography.bodyMedium,
+          textAlign: TextAlign.right,
+          style: TextStyle(color: textColor, fontFamily: 'Cairo'),
         ),
         actions: [
           TextButton(
-            child: const Text("إلغاء", style: TextStyle(color: WadiqColors.textSecondary)),
+            child: const Text("إلغاء", style: TextStyle(color: Colors.grey, fontFamily: 'Cairo')),
             onPressed: () => Navigator.pop(ctx),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: WadiqColors.alert,
+              backgroundColor: Colors.redAccent,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            child: const Text("خروج"),
+            child: const Text("خروج", style: TextStyle(fontFamily: 'Cairo')),
             onPressed: () async {
               Navigator.pop(ctx);
               await AuthService.instance.logout();
@@ -161,295 +187,651 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
-    final initial = user.fullName.isNotEmpty ? user.fullName.substring(0, 1) : 'م';
+    final isDark = _isDarkMode;
+    final bgColor = isDark ? const Color(0xFF081016) : Colors.white;
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF1C2A20);
+    final cardBorder = isDark ? const Color(0xFF1E313D) : const Color(0xFFCFDCD3);
+    final sageColor = const Color(0xFF759D80);
+    final subtextColor = isDark ? const Color(0xFF7E96A6) : const Color(0xFF566C5E);
+    final dividerColor = isDark ? const Color(0xFF16252C) : const Color(0xFFE5EDE7);
+
+    final displayName = user.fullName.isNotEmpty ? user.fullName : "طالب جامعي";
+    final username = user.username.isNotEmpty ? user.username : "wadiq_user";
+    final role = user.role.isNotEmpty ? user.role : "طالب";
 
     return Scaffold(
-      backgroundColor: WadiqColors.obsidianBlack,
-      appBar: AppBar(
-        title: Text(
-          "الإعدادات والخصوصية",
-          style: WadiqTypography.displayMedium.copyWith(fontSize: 20),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        children: [
-          // User Card
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: WadiqColors.cardSurface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: WadiqColors.surfaceBorder),
-              gradient: WadiqColors.cardGlowGradient,
-            ),
-            child: Row(
-              children: [
-                WadiqAvatar(
-                  avatarUrl: user.avatarUrl,
-                  fallbackInitial: initial,
-                  radius: 28,
-                  fontSize: 22,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        user.fullName,
-                        style: WadiqTypography.titleLarge.copyWith(fontSize: 16),
+      backgroundColor: bgColor,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // 1. Top Bar: Title strictly on Right per mockup
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                textDirection: TextDirection.rtl,
+                children: [
+                  Expanded(
+                    child: Text(
+                      "الإعدادات والخصوصية",
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: primaryTextColor,
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'Cairo',
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        "@${user.username} • ${user.role}",
-                        style: WadiqTypography.caption.copyWith(color: WadiqColors.primaryAmber),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined, color: WadiqColors.primaryAmber),
-                  tooltip: "تعديل الملف الشخصي",
-                  onPressed: _showEditProfileDialog,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
 
-          // Section 1: Content Lifecycle & 10-Day Retention
-          _buildSectionHeader("سياسة بقاء المحتوى والتجديد (10 أيام)"),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: WadiqColors.cardSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: WadiqColors.surfaceBorder),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.hourglass_bottom, color: WadiqColors.primaryAmber, size: 22),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+            // 2. Main Scrollable Settings Content
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                children: [
+                  // User Info Card
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: cardBorder, width: 1.2),
+                    ),
+                    child: Row(
+                      textDirection: TextDirection.rtl,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // User texts on Right
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              displayName,
+                              style: TextStyle(
+                                color: primaryTextColor,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              "@$username • $role",
+                              style: TextStyle(
+                                color: subtextColor,
+                                fontSize: 12.5,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        // Edit Pencil Icon on Left
+                        GestureDetector(
+                          onTap: _showEditProfileDialog,
+                          child: Icon(
+                            Icons.mode_edit_outline_rounded,
+                            color: sageColor,
+                            size: 20,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Section: سياسة بقاء المحتوى والتجديد (10 أيام)
+                  _buildSectionHeader("سياسة بقاء المحتوى والتجديد (10 أيام)", subtextColor),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: cardBorder, width: 1.2),
+                    ),
+                    child: Column(
+                      children: [
+                        // Top row: Hourglass + Description
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            textDirection: TextDirection.rtl,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.hourglass_top_rounded,
+                                color: sageColor,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      "قاعدة الـ 10 أيام للمنشورات",
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: primaryTextColor,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      "يختفي كل منشور تلقائياً بعد مرور 10 أيام، ويمكن تجديده لمدة 10 أيام إضافية فقط خلال آخر 24 ساعة من صلاحيته.",
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: primaryTextColor,
+                                        fontSize: 12,
+                                        height: 1.45,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        Divider(color: dividerColor, height: 1),
+
+                        // Bottom row: Switch
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          child: Row(
+                            textDirection: TextDirection.rtl,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              // Text on Right
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      "تنبيهات اقتراب الحذف",
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: primaryTextColor,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      "إشعارك قبل 24 ساعة لتجديد منشوراتك قبل أرشفاتها",
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: subtextColor,
+                                        fontSize: 11.5,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              // Switch on Left
+                              _buildCustomSwitch(
+                                value: _retentionAlerts,
+                                activeColor: sageColor,
+                                isDark: isDark,
+                                onChanged: (val) => setState(() => _retentionAlerts = val),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Section: قسم المراسلات
+                  _buildSectionHeader("قسم المراسلات", subtextColor),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: cardBorder, width: 1.2),
+                    ),
+                    child: Column(
+                      children: [
+                        // Row 1: 1_ المحادثات
+                        InkWell(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const ChatAppearanceSettingsScreen()),
+                            );
+                          },
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            child: Row(
+                              textDirection: TextDirection.rtl,
+                              children: [
+                                Icon(
+                                  Icons.chat_bubble_outline_rounded,
+                                  color: sageColor,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        "1_ المحادثات",
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          color: primaryTextColor,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        "حجم الخط، الخلفيات، الألوان، زاوية الرسالة، عرض القائمة",
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          color: primaryTextColor,
+                                          fontSize: 11.5,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Transform.flip(
+                                  flipX: true,
+                                  child: Icon(
+                                    Icons.chevron_left_rounded,
+                                    color: primaryTextColor,
+                                    size: 22,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        Divider(color: dividerColor, height: 1),
+
+                        // Row 2: 2_ مجلدات المحادثات
+                        InkWell(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const ChatFoldersSettingsScreen()),
+                            );
+                          },
+                          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            child: Row(
+                              textDirection: TextDirection.rtl,
+                              children: [
+                                Icon(
+                                  Icons.folder_rounded,
+                                  color: sageColor,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        "2_ مجلدات المحادثات",
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          color: primaryTextColor,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        "إنشاء مجلدات مخصصة، تغيير الترتيب، تصنيف المحادثات",
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          color: primaryTextColor,
+                                          fontSize: 11.5,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Transform.flip(
+                                  flipX: true,
+                                  child: Icon(
+                                    Icons.chevron_left_rounded,
+                                    color: primaryTextColor,
+                                    size: 22,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Section: 2_ قسم الريلز
+                  _buildSectionHeader("2_ قسم الريلز", subtextColor),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: cardBorder, width: 1.2),
+                    ),
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ReelsMainSettingsScreen()),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        child: Row(
+                          textDirection: TextDirection.rtl,
+                          children: [
+                            Icon(
+                              Icons.smart_display_outlined,
+                              color: sageColor,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    "إعدادات الريلز الشاملة",
+                                    textAlign: TextAlign.right,
+                                    style: TextStyle(
+                                      color: primaryTextColor,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    "التفاعلات، أذونات الظهور، تفضيلات المحتوى،\nالمحذوف مؤخراً ومركز الأنشطة",
+                                    textAlign: TextAlign.right,
+                                    style: TextStyle(
+                                      color: primaryTextColor,
+                                      fontSize: 11.5,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Transform.flip(
+                              flipX: true,
+                              child: Icon(
+                                Icons.chevron_left_rounded,
+                                color: primaryTextColor,
+                                size: 22,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Section: الإشعارات والتواصل
+                  _buildSectionHeader("الإشعارات والتواصل", subtextColor),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: cardBorder, width: 1.2),
+                    ),
+                    child: Column(
+                      children: [
+                        // Row 1: أصوات الإشعارات والتنبيهات
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          child: Row(
+                            textDirection: TextDirection.rtl,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      "أصوات الإشعارات والتنبيهات",
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: primaryTextColor,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      "نغمات مميزة للرسائل والقنوات الأكاديمية",
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: subtextColor,
+                                        fontSize: 11.5,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              _buildCustomSwitch(
+                                value: _soundEnabled,
+                                activeColor: sageColor,
+                                isDark: isDark,
+                                onChanged: (val) => setState(() => _soundEnabled = val),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        Divider(color: dividerColor, height: 1),
+
+                        // Row 2: التحميل التلقائي للوسائط
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          child: Row(
+                            textDirection: TextDirection.rtl,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      "التحميل التلقائي للوسائط",
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: primaryTextColor,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      "تنزيل الملازم والصور عبر الشبكة",
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: subtextColor,
+                                        fontSize: 11.5,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              _buildCustomSwitch(
+                                value: _mediaAutoDownload,
+                                activeColor: sageColor,
+                                isDark: isDark,
+                                onChanged: (val) => setState(() => _mediaAutoDownload = val),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // Section: المظهر (تبديل الوضع الليلي والنهاري)
+                  _buildSectionHeader("المظهر والعرض", subtextColor),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: cardBorder, width: 1.2),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Row(
+                        textDirection: TextDirection.rtl,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text("قاعدة الـ 10 أيام للمنشورات",
-                              style: WadiqTypography.titleMedium.copyWith(fontSize: 14)),
-                          const SizedBox(height: 4),
-                          Text(
-                            "يختفي كل منشور تلقائياً بعد مرور 10 أيام، ويمكن تجديده لمدة 10 أيام إضافية فقط خلال آخر 24 ساعة من صلاحيته.",
-                            style: WadiqTypography.caption.copyWith(height: 1.4),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  _isDarkMode ? "الوضع الليلي 🌙" : "الوضع النهاري ☀️",
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    color: primaryTextColor,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.bold,
+                                    fontFamily: 'Cairo',
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _isDarkMode ? "تفعيل المظهر الداكن الهادئ للعين" : "تفعيل المظهر النهاري المشرق",
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    color: subtextColor,
+                                    fontSize: 11.5,
+                                    fontFamily: 'Cairo',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          _buildCustomSwitch(
+                            value: _isDarkMode,
+                            activeColor: sageColor,
+                            isDark: isDark,
+                            onChanged: (val) {
+                              setState(() {
+                                _isDarkMode = val;
+                                AuthSessionTheme.isDarkMode = val;
+                              });
+                            },
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-                const Divider(color: WadiqColors.divider, height: 24),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeTrackColor: WadiqColors.primaryAmber,
-                  title: Text("تنبيهات اقتراب الحذف", style: WadiqTypography.bodyMedium),
-                  subtitle: Text("إشعارك قبل 24 ساعة لتجديد منشوراتك قبل أرشفتها", style: WadiqTypography.caption),
-                  value: _retentionAlerts,
-                  onChanged: (val) => setState(() => _retentionAlerts = val),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
+                  ),
 
-          // Section: قسم المراسلات
-          _buildSectionHeader("قسم المراسلات"),
-          _buildCardGroup([
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: WadiqColors.primaryAmber.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.chat_outlined, color: WadiqColors.primaryAmber, size: 20),
-              ),
-              title: Text("1_ المحادثات", style: WadiqTypography.bodyLarge),
-              subtitle: Text("حجم الخط، الخلفيات، الألوان، زاوية الرسالة، عرض القائمة", style: WadiqTypography.caption),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white38, size: 16),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ChatAppearanceSettingsScreen()),
-                );
-              },
-            ),
-            const Divider(color: WadiqColors.divider, height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: WadiqColors.primaryAmber.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.folder_copy_outlined, color: WadiqColors.primaryAmber, size: 20),
-              ),
-              title: Text("2_ مجلدات المحادثات", style: WadiqTypography.bodyLarge),
-              subtitle: Text("إنشاء مجلدات مخصصة، تغيير الترتيب، تصنيف المحادثات", style: WadiqTypography.caption),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white38, size: 16),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ChatFoldersSettingsScreen()),
-                );
-              },
-            ),
-          ]),
-          const SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
-          // Section: قسم الريلز
-          _buildSectionHeader("2_ قسم الريلز"),
-          _buildCardGroup([
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: WadiqColors.primaryAmber.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.video_library_outlined, color: WadiqColors.primaryAmber, size: 20),
-              ),
-              title: Text("إعدادات الريلز الشاملة", style: WadiqTypography.bodyLarge),
-              subtitle: Text("التفاعلات، أذونات الظهور، تفضيلات المحتوى، المحذوف مؤخراً ومركز الأنشطة", style: WadiqTypography.caption),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white38, size: 16),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ReelsMainSettingsScreen()),
-                );
-              },
-            ),
-          ]),
-          const SizedBox(height: 20),
+                  // Logout Button
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Colors.redAccent, width: 1.2),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                      ),
+                      onPressed: _confirmLogout,
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.logout_rounded, color: Colors.redAccent, size: 20),
+                          SizedBox(width: 8),
+                          Text(
+                            "تسجيل الخروج",
+                            style: TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              fontFamily: 'Cairo',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
 
-          // Section 2: Notifications & Chat
-          _buildSectionHeader("الإشعارات والتواصل"),
-          _buildCardGroup([
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              activeTrackColor: WadiqColors.primaryAmber,
-              title: Text("أصوات الإشعارات والتنبيهات", style: WadiqTypography.bodyMedium),
-              subtitle: Text("نغمات مميزة للرسائل والقنوات الأكاديمية", style: WadiqTypography.caption),
-              value: _soundEnabled,
-              onChanged: (val) => setState(() => _soundEnabled = val),
-            ),
-            const Divider(color: WadiqColors.divider, height: 16),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              activeTrackColor: WadiqColors.primaryAmber,
-              title: Text("التحميل التلقائي للوسائط", style: WadiqTypography.bodyMedium),
-              subtitle: Text("تنزيل الملازم والصور عبر الشبكة", style: WadiqTypography.caption),
-              value: _mediaAutoDownload,
-              onChanged: (val) => setState(() => _mediaAutoDownload = val),
-            ),
-          ]),
-          const SizedBox(height: 20),
-
-          // Section 3: Appearance & Language
-          _buildSectionHeader("المظهر والأداء"),
-          _buildCardGroup([
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.language, color: WadiqColors.primaryAmber),
-              title: Text("اللغة", style: WadiqTypography.bodyMedium),
-              trailing: Text(
-                "العربية (RTL)",
-                style: WadiqTypography.badge.copyWith(color: WadiqColors.primaryAmber),
+                  const SizedBox(height: 24),
+                ],
               ),
             ),
-            const Divider(color: WadiqColors.divider, height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.dark_mode_outlined, color: WadiqColors.primaryAmber),
-              title: Text("السمة البصرية", style: WadiqTypography.bodyMedium),
-              trailing: Text("Obsidian Dark", style: WadiqTypography.caption),
-            ),
-            const Divider(color: WadiqColors.divider, height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.cleaning_services_outlined, color: WadiqColors.primaryAmber),
-              title: Text("تفريغ الذاكرة المؤقتة", style: WadiqTypography.bodyMedium),
-              trailing: Text(_cacheSize, style: WadiqTypography.caption),
-              onTap: () {
-                setState(() => _cacheSize = "0 MB");
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text("تم تفريغ الذاكرة المؤقتة بنجاح")),
-                );
-              },
-            ),
-          ]),
-          const SizedBox(height: 20),
-
-          // Section 4: Security & Logout
-          _buildSectionHeader("الحساب والأمان"),
-          _buildCardGroup([
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.verified_user_outlined, color: WadiqColors.success),
-              title: Text("حالة التوثيق الأكاديمي", style: WadiqTypography.bodyMedium),
-              trailing: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: WadiqColors.success.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Text("موثق", style: TextStyle(color: WadiqColors.success, fontSize: 12, fontWeight: FontWeight.bold)),
-              ),
-            ),
-            const Divider(color: WadiqColors.divider, height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.logout_rounded, color: WadiqColors.alert),
-              title: Text(
-                "تسجيل الخروج",
-                style: WadiqTypography.bodyMedium.copyWith(color: WadiqColors.alert, fontWeight: FontWeight.bold),
-              ),
-              onTap: _confirmLogout,
-            ),
-          ]),
-          const SizedBox(height: 30),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, right: 4),
-      child: Text(
-        title,
-        style: WadiqTypography.caption.copyWith(
-          color: WadiqColors.textSecondary,
-          fontWeight: FontWeight.bold,
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildCardGroup(List<Widget> children) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: WadiqColors.cardSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: WadiqColors.surfaceBorder),
+  Widget _buildSectionHeader(String title, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 6, bottom: 6),
+      child: Text(
+        title,
+        textAlign: TextAlign.right,
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          fontFamily: 'Cairo',
+        ),
       ),
-      child: Column(children: children),
+    );
+  }
+
+  Widget _buildCustomSwitch({
+    required bool value,
+    required Color activeColor,
+    required bool isDark,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Transform.scale(
+      scale: 0.82,
+      child: Switch(
+        value: value,
+        activeColor: Colors.white,
+        activeTrackColor: activeColor,
+        inactiveTrackColor: isDark ? const Color(0xFF1E313D) : const Color(0xFFCFDCD3),
+        inactiveThumbColor: Colors.white,
+        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+        onChanged: onChanged,
+      ),
     );
   }
 }

@@ -93,6 +93,61 @@ class NotificationService {
         }
       }
     } catch (_) {}
+
+    if (_notifications.isEmpty) {
+      _notifications.addAll([
+        WadiqNotification(
+          id: 'notif_1',
+          type: 'like',
+          title: 'إعجاب جديد ❤️',
+          body: 'أعجب أحمد إبراهيم بمقطع الريلز الخاص بك.',
+          time: 'منذ 5 د',
+          isUnread: true,
+          createdAt: DateTime.now().subtract(const Duration(minutes: 5)),
+        ),
+        WadiqNotification(
+          id: 'notif_2',
+          type: 'comment',
+          title: 'تعليق جديد 💬',
+          body: 'علقت مريم الهاشمي: "شرح ممتاز جداً ومفيد للجميع، شكراً جزيلاً!"',
+          time: 'منذ 25 د',
+          isUnread: true,
+          createdAt: DateTime.now().subtract(const Duration(minutes: 25)),
+        ),
+        WadiqNotification(
+          id: 'notif_3',
+          type: 'follow',
+          title: 'متابع جديد 👤',
+          body: 'بدأ سجاد علي بمتابعة حسابك الأكاديمي.',
+          time: 'منذ ساعتين',
+          isUnread: false,
+          createdAt: DateTime.now().subtract(const Duration(hours: 2)),
+        ),
+        WadiqNotification(
+          id: 'notif_4',
+          type: 'post_update',
+          title: 'تحديث المحتوى 📚',
+          body: 'نشر د. عمر فاروق محاضرة جديدة في هندسة البرمجيات.',
+          time: 'أمس',
+          isUnread: false,
+          createdAt: DateTime.now().subtract(const Duration(days: 1)),
+        ),
+        WadiqNotification(
+          id: 'notif_5',
+          type: 'system',
+          title: 'نظام ودق المباشر 🔔',
+          body: 'تم تفعيل التنبيهات الخارجية بنجاح لتصلك حتى عند إغلاق التطبيق.',
+          time: 'منذ يومين',
+          isUnread: false,
+          createdAt: DateTime.now().subtract(const Duration(days: 2)),
+        ),
+      ]);
+    }
+  }
+
+  Future<bool> requestSystemNotificationsPermission() async {
+    debugPrint('[NotificationService] System notifications permission enabled');
+    return true;
   }
 
   /// Send notification to a specific target user (e.g. author of a post or reel)

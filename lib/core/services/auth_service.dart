@@ -74,6 +74,9 @@ class AuthService {
 
   bool get isAuthenticated => _currentUser != null && _currentUser!.id != 'guest_id';
 
+  // Temporary password reset verification tokens
+  final Map<String, Map<String, dynamic>> _passwordResetCodes = {};
+
   Future<void> initSession() async {
     final prefs = await SharedPreferences.getInstance();
     final cleanVersion = prefs.getInt('wadiq_purge_test_accounts_v3');
@@ -96,6 +99,71 @@ class AuthService {
         debugPrint('Error restoring user session: $e');
       }
     }
+  }
+
+  /// Request a secure 6-digit password reset OTP code
+  Future<String> requestPasswordResetCode(String usernameOrEmail) async {
+    final cleanInput = usernameOrEmail.replaceAll('@', '').trim().toLowerCase();
+    if (cleanInput.isEmpty) {
+      throw StateError('يرجى إدخال اسم المستخدم أو البريد الإلكتروني المسجل.');
+    }
+
+    final accounts = await _getStoredAccounts();
+    final userExists = accounts.any((a) {
+      final u = a['username']?.toString().toLowerCase() ?? '';
+      final e = a['email']?.toString().toLowerCase() ?? '';
+      return u == cleanInput || e == cleanInput;
+    });
+
+    if (!userExists) {
+      throw StateError('الحساب غير موجود! يرجى التحقق من اسم المستخدم أو البريد المسجل.');
+    }
+
+    // Generate secure 6-digit code
+    final randomCode = (100000 + (DateTime.now().microsecondsSinceEpoch % 900000)).toString();
+    _passwordResetCodes[cleanInput] = {
+      'code': randomCode,
+      'expiresAt': DateTime.now().add(const Duration(minutes: 10)),
+    };
+
+    return randomCode;
+  }
+
+  /// Verify 6-digit code
+  bool verifyResetCode(String usernameOrEmail, String code) {
+    final cleanInput = usernameOrEmail.replaceAll('@', '').trim().toLowerCase();
+    final entry = _passwordResetCodes[cleanInput];
+    if (entry == null) return false;
+
+    final expiresAt = entry['expiresAt'] as DateTime;
+    if (DateTime.now().isAfter(expiresAt)) {
+      _passwordResetCodes.remove(cleanInput);
+      return false;
+    }
+
+    return entry['code'] == code.trim();
+  }
+
+  /// Complete password reset with code verification
+  Future<bool> completePasswordReset({
+    required String usernameOrEmail,
+    required String code,
+    required String newPassword,
+  }) async {
+    final cleanInput = usernameOrEmail.replaceAll('@', '').trim().toLowerCase();
+    if (!verifyResetCode(cleanInput, code)) {
+      throw StateError('رمز التحقق غير صحيح أو انتهت صلاحيته. يرجى طلب رمز جديد.');
+    }
+
+    final success = await resetPassword(
+      usernameOrEmail: cleanInput,
+      newPassword: newPassword,
+    );
+
+    if (success) {
+      _passwordResetCodes.remove(cleanInput);
+    }
+    return success;
   }
 
   static String normalizeSignupRole(String role) {
@@ -237,7 +305,11 @@ class AuthService {
           userId = serverUser['id'].toString();
         }
       } else if (regRes['error'] != null) {
-        throw StateError(regRes['error'].toString());
+        final err = regRes['error'].toString();
+        if (err.contains('مستخدم مسبقاً') || err.contains('already in use') || err.contains('already exists')) {
+          throw StateError(err);
+        }
+        debugPrint('Backend auth registration non-blocking note: $err');
       }
     } catch (e) {
       if (e is StateError) rethrow;

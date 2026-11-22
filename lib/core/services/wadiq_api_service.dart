@@ -32,14 +32,30 @@ class WadiqApiService {
       final prefs = await SharedPreferences.getInstance();
       final savedUrl = prefs.getString('wadiq_custom_backend_url');
 
+      // Purge any stored localhost/127.0.0.1 dev URLs
+      if (savedUrl != null &&
+          (savedUrl.contains('localhost') || savedUrl.contains('127.0.0.1') || savedUrl.contains(':8080'))) {
+        await prefs.remove('wadiq_custom_backend_url');
+      }
+
       if (backendUrl != null && backendUrl.isNotEmpty) {
         _baseUrl = backendUrl;
-      } else if (savedUrl != null && savedUrl.isNotEmpty) {
+      } else if (savedUrl != null &&
+          savedUrl.isNotEmpty &&
+          !savedUrl.contains('localhost') &&
+          !savedUrl.contains('127.0.0.1') &&
+          !savedUrl.contains(':8080')) {
         _baseUrl = savedUrl;
       } else if (kIsWeb) {
         try {
           final origin = Uri.base.origin;
-          if (origin.isNotEmpty && !origin.startsWith('file:') && origin != 'null') {
+          // Never use localhost or dev port as backend API proxy
+          if (origin.isNotEmpty &&
+              !origin.startsWith('file:') &&
+              origin != 'null' &&
+              !origin.contains('localhost') &&
+              !origin.contains('127.0.0.1') &&
+              !origin.contains(':8080')) {
             _baseUrl = origin;
           } else {
             _baseUrl = defaultProductionBackendUrl;
@@ -418,6 +434,10 @@ class WadiqApiService {
         }),
       ).timeout(const Duration(seconds: 10));
 
+      if (res.body.trim().startsWith('<')) {
+        return {'success': false, 'error': 'تعذر الاتصال بخدمة التحقق من الخادم (HTML response).'};
+      }
+
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       if (res.statusCode == 200 && json['ok'] == true) {
         if (json['tokens'] != null) {
@@ -448,6 +468,10 @@ class WadiqApiService {
           'password': password,
         }),
       ).timeout(const Duration(seconds: 10));
+
+      if (res.body.trim().startsWith('<')) {
+        return {'success': false, 'error': 'تعذر الاتصال بخدمة التحقق من الخادم (HTML response).'};
+      }
 
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       if (res.statusCode == 200 && json['ok'] == true) {

@@ -5,6 +5,7 @@ import '../../../../core/services/wadiq_api_service.dart';
 
 class ReelVideoPlayerWidget extends StatefulWidget {
   final String videoUrl;
+  final VideoPlayerController? preloadedController;
   final bool isPlaying;
   final bool isActive;
   final double playbackSpeed;
@@ -14,6 +15,7 @@ class ReelVideoPlayerWidget extends StatefulWidget {
   const ReelVideoPlayerWidget({
     super.key,
     required this.videoUrl,
+    this.preloadedController,
     this.isPlaying = true,
     this.isActive = true,
     this.playbackSpeed = 1.0,
@@ -87,6 +89,27 @@ class _ReelVideoPlayerWidgetState extends State<ReelVideoPlayerWidget> {
   }
 
   Future<void> _initPlayer() async {
+    if (widget.preloadedController != null && widget.preloadedController!.value.isInitialized) {
+      _controller = widget.preloadedController;
+      _isInitialized = true;
+      _hasError = false;
+      await _controller!.setLooping(true);
+      await _controller!.setVolume(widget.isActive ? 1.0 : 0.0);
+      if (widget.playbackSpeed != 1.0) {
+        await _controller!.setPlaybackSpeed(widget.playbackSpeed);
+      }
+      if (mounted) {
+        setState(() {});
+        widget.onControllerReady?.call(_controller!);
+        if (widget.isPlaying && widget.isActive) {
+          try {
+            await _controller!.play();
+          } catch (_) {}
+        }
+      }
+      return;
+    }
+
     _disposeController();
 
     final playableUrl = _resolvePlayableUrl(widget.videoUrl);

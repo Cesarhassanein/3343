@@ -140,6 +140,144 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
     ).then((_) => _loadConversations());
   }
 
+  void _showChatCreationOptionsSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: WadiqColors.darkCharcoal,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: WadiqColors.darkCharcoal,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(top: BorderSide(color: WadiqColors.surfaceBorder, width: 1.5)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: WadiqColors.surfaceBorder,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text("إنشاء محادثة أو مساحة", style: WadiqTypography.titleLarge),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close, color: WadiqColors.textSecondary),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // 1. محادثة جديدة عبر @
+              _buildChatActionOption(
+                icon: Icons.person_add_alt_1_rounded,
+                title: "محادثة خاصة جديدة (@)",
+                subtitle: "بدء محادثة مشفرة فورية بالمعرف الأكاديمي",
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showNewChatDialog();
+                },
+              ),
+              const SizedBox(height: 10),
+
+              // 2. إنشاء قناة جديدة
+              _buildChatActionOption(
+                icon: Icons.campaign_outlined,
+                title: "إنشاء قناة جديدة",
+                subtitle: "بث المحتوى والمحاضرات للطلاب والمتابعين",
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CreateGroupOrChannelScreen(isChannel: true),
+                    ),
+                  ).then((_) => _loadConversations());
+                },
+              ),
+              const SizedBox(height: 10),
+
+              // 3. إنشاء مجموعة دراسية / نقاش
+              _buildChatActionOption(
+                icon: Icons.groups_outlined,
+                title: "إنشاء مجموعة دراسية / نقاش",
+                subtitle: "محادثات تفاعلية ومجموعات عمل ومناقشات مشتركة",
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CreateGroupOrChannelScreen(isChannel: false),
+                    ),
+                  ).then((_) => _loadConversations());
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildChatActionOption({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: WadiqColors.cardSurface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: WadiqColors.surfaceBorder, width: 0.8),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                gradient: WadiqColors.amberGradient,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: Colors.white, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: WadiqTypography.titleMedium.copyWith(fontSize: 15)),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: WadiqTypography.caption),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: WadiqColors.textMuted),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showNewChatDialog() {
     final userController = TextEditingController();
     showModalBottomSheet(
@@ -314,9 +452,14 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
         ),
         actions: [
           IconButton(
+            tooltip: "إنشاء محادثة، قناة أو كروب",
+            onPressed: _showChatCreationOptionsSheet,
+            icon: const Icon(Icons.add_circle_outline_rounded, color: WadiqColors.primaryAmber, size: 24),
+          ),
+          IconButton(
             tooltip: "محادثة جديدة عبر @",
             onPressed: _showNewChatDialog,
-            icon: const Icon(Icons.edit_square, color: WadiqColors.primaryAmber, size: 22),
+            icon: const Icon(Icons.edit_square, color: WadiqColors.textSecondary, size: 20),
           ),
           const SizedBox(width: 8),
         ],
@@ -335,13 +478,6 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
               .map((f) => Tab(text: f.name))
               .toList(),
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: WadiqColors.primaryAmber,
-        foregroundColor: Colors.black,
-        icon: const Icon(Icons.add_comment_rounded),
-        label: const Text("محادثة جديدة @", style: TextStyle(fontWeight: FontWeight.bold)),
-        onPressed: _showNewChatDialog,
       ),
       body: Column(
         children: [

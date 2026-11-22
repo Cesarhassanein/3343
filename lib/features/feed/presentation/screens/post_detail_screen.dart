@@ -683,7 +683,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 Row(
                                   children: [
                                     WadiqAvatar(
-                                      avatarUrl: comment['avatarUrl']?.toString() ?? comment['author_avatar']?.toString(),
+                                      avatarUrl: c['avatarUrl']?.toString() ?? c['author_avatar']?.toString(),
                                       fallbackInitial: author,
                                       radius: 14,
                                     ),

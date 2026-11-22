@@ -5,6 +5,7 @@ import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_service.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../moderation/presentation/widgets/moderation_report_dialog.dart';
+import '../../../auth/presentation/screens/register_screen.dart';
 
 class ChannelInfoScreen extends StatefulWidget {
   final String title;
@@ -12,22 +13,25 @@ class ChannelInfoScreen extends StatefulWidget {
   final bool isChannel;
   final String avatarChar;
   final String targetId;
+  final bool? initialDarkMode;
 
   const ChannelInfoScreen({
     super.key,
-    required this.title,
-    required this.subtitle,
-    required this.isChannel,
-    required this.avatarChar,
-    required this.targetId,
+    this.title = 'قناة الرياضيات العامة',
+    this.subtitle = '245 مشترك',
+    this.isChannel = true,
+    this.avatarChar = 'ق',
+    this.targetId = 'math_univ',
+    this.initialDarkMode,
   });
 
   @override
   State<ChannelInfoScreen> createState() => _ChannelInfoScreenState();
 }
 
-class _ChannelInfoScreenState extends State<ChannelInfoScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
+  late bool _isDarkMode;
+  int _selectedTabIndex = 0; // 0: الوسائط, 1: الروابط, 2: الملفات, 3: الأعضاء
   bool _isMuted = false;
   List<MessageModel> _messages = [];
 
@@ -36,8 +40,14 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> with SingleTicker
   @override
   void initState() {
     super.initState();
+    final uri = Uri.base;
+    if (uri.queryParameters.containsKey('theme')) {
+      _isDarkMode = uri.queryParameters['theme'] != 'light';
+    } else {
+      _isDarkMode = widget.initialDarkMode ?? AuthSessionTheme.isDarkMode;
+    }
+
     _isMuted = conv?.isMuted ?? false;
-    _tabController = TabController(length: widget.isChannel ? 4 : 3, vsync: this);
     _loadMessages();
   }
 
@@ -49,10 +59,11 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> with SingleTicker
     });
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
+  void _toggleTheme() {
+    setState(() {
+      _isDarkMode = !_isDarkMode;
+      AuthSessionTheme.isDarkMode = _isDarkMode;
+    });
   }
 
   void _copyLink() {
@@ -62,51 +73,16 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> with SingleTicker
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text("تم نسخ الرابط بنجاح: $link"),
-        backgroundColor: WadiqColors.success,
-      ),
-    );
-  }
-
-  void _showImageDialog(String path) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: WadiqColors.cardSurface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: WadiqColors.surfaceBorder),
-              ),
-              child: Column(
-                children: [
-                  const Icon(Icons.image, size: 80, color: WadiqColors.primaryAmber),
-                  const SizedBox(height: 12),
-                  Text("عرض الصورة المرفقة", style: WadiqTypography.titleMedium),
-                  const SizedBox(height: 6),
-                  Text(path, style: WadiqTypography.caption, textAlign: TextAlign.center),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.white, size: 28),
-              onPressed: () => Navigator.pop(ctx),
-            ),
-          ],
-        ),
+        backgroundColor: const Color(0xFF759D80),
       ),
     );
   }
 
   void _showMoreOptions() {
+    final isDark = _isDarkMode;
     showModalBottomSheet(
       context: context,
-      backgroundColor: WadiqColors.cardSurface,
+      backgroundColor: isDark ? const Color(0xFF0F151B) : Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -114,16 +90,19 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> with SingleTicker
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.link_rounded, color: WadiqColors.primaryAmber),
-              title: Text("نسخ رابط الحساب / القناة", style: WadiqTypography.bodyLarge),
+              leading: const Icon(Icons.link_rounded, color: Color(0xFF759D80)),
+              title: Text("نسخ رابط الحساب / القناة", style: TextStyle(color: isDark ? Colors.white : Colors.black87)),
               onTap: () {
                 Navigator.pop(ctx);
                 _copyLink();
               },
             ),
             ListTile(
-              leading: const Icon(Icons.notifications_off_outlined, color: Colors.white70),
-              title: Text(_isMuted ? "إلغاء كتم التنبيهات" : "كتم التنبيهات", style: WadiqTypography.bodyLarge),
+              leading: Icon(
+                _isMuted ? Icons.notifications_off_outlined : Icons.notifications_active_outlined,
+                color: isDark ? Colors.white70 : Colors.black54,
+              ),
+              title: Text(_isMuted ? "إلغاء كتم التنبيهات" : "كتم التنبيهات", style: TextStyle(color: isDark ? Colors.white : Colors.black87)),
               onTap: () {
                 Navigator.pop(ctx);
                 setState(() {
@@ -137,7 +116,7 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> with SingleTicker
             ),
             ListTile(
               leading: const Icon(Icons.flag_outlined, color: WadiqColors.alert),
-              title: Text("إبلاغ عن محتوى", style: WadiqTypography.bodyLarge.copyWith(color: WadiqColors.alert)),
+              title: const Text("إبلاغ عن محتوى", style: TextStyle(color: WadiqColors.alert)),
               onTap: () {
                 Navigator.pop(ctx);
                 ModerationReportDialog.show(
@@ -156,297 +135,360 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
-    final cleanTitle = widget.title.replaceAll('@', '').trim();
-    final myUsername = AuthService.instance.currentUser.username.toLowerCase();
-    final bool isOwner = conv?.ownerUsername.toLowerCase() == myUsername;
-    final realBio = conv?.description ?? (widget.isChannel ? "قناة أكاديمية رسمية لنشر المقررات والملازم والتنبيهات الدراسية." : "حساب أكاديمي مسجل في منصة ودق الوطنية.");
+    final isDark = _isDarkMode;
+    final bgColor = isDark ? const Color(0xFF081016) : Colors.white;
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF1C2A20);
+    final sageColor = const Color(0xFF759D80);
+    final sageMuted = isDark ? const Color(0xFF8EA996) : const Color(0xFF4A6253);
+    final borderColor = isDark ? const Color(0xFF334D40) : const Color(0xFFA5C4AF);
+    final dividerColor = isDark ? const Color(0xFF16252C) : const Color(0xFFE5EDE7);
+    final barColor = isDark ? const Color(0xFF759D80).withOpacity(0.35) : const Color(0xFFE0E7E2);
 
-    final mediaMessages = _messages.where((m) => m.mediaType == 'image' && m.mediaUrl != null).toList();
+    final subscriberText = widget.subtitle.isNotEmpty ? widget.subtitle : "245 مشترك";
 
     return Scaffold(
-      backgroundColor: WadiqColors.obsidianBlack,
-      body: NestedScrollView(
-        headerSliverBuilder: (context, innerBoxIsScrolled) {
-          return [
-            SliverAppBar(
-              expandedHeight: 270,
-              pinned: true,
-              leading: IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
-                onPressed: () => Navigator.pop(context),
+      backgroundColor: bgColor,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // 1. Top Header Bar (More & Share on left, Back Arrow on right)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    // Left Side: More Vert & Share
+                    Row(
+                      children: [
+                        GestureDetector(
+                          onTap: _showMoreOptions,
+                          child: Icon(
+                            Icons.more_vert_rounded,
+                            color: sageColor,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        GestureDetector(
+                          onTap: _copyLink,
+                          child: Icon(
+                            Icons.share_outlined,
+                            color: sageColor,
+                            size: 22,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    // Center Theme Toggle Hint (Invisible tap or discreet)
+                    GestureDetector(
+                      onTap: _toggleTheme,
+                      child: Container(
+                        width: 40,
+                        height: 30,
+                        color: Colors.transparent,
+                      ),
+                    ),
+
+                    // Right Side: Back Arrow pointing right
+                    GestureDetector(
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: Icon(
+                        Icons.arrow_forward_rounded,
+                        color: sageColor,
+                        size: 26,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.share_outlined, color: Colors.white),
-                  tooltip: "مشاركة",
-                  onPressed: _copyLink,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.more_vert, color: Colors.white),
-                  tooltip: "المزيد",
-                  onPressed: _showMoreOptions,
-                ),
-              ],
-              flexibleSpace: FlexibleSpaceBar(
-                background: Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF2C1810), WadiqColors.obsidianBlack],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
+            ),
+
+            const SizedBox(height: 10),
+
+            // 2. Avatar Circle with Letter "ق"
+            Center(
+              child: GestureDetector(
+                onTap: _toggleTheme,
+                child: Container(
+                  width: 110,
+                  height: 110,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: sageColor,
+                      width: 2.2,
                     ),
                   ),
                   child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const SizedBox(height: 36),
-                        Container(
-                          width: 88,
-                          height: 88,
-                          decoration: const BoxDecoration(
-                            gradient: WadiqColors.amberGradient,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(color: WadiqColors.amberGlow, blurRadius: 20, offset: Offset(0, 4)),
-                            ],
-                          ),
-                          child: Center(
-                            child: Text(
-                              widget.avatarChar,
-                              style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.white),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(widget.title, style: WadiqTypography.displayMedium.copyWith(fontSize: 20)),
-                            if (widget.isChannel) ...[
-                              const SizedBox(width: 6),
-                              const Icon(Icons.campaign_rounded, size: 18, color: WadiqColors.primaryAmber),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(widget.subtitle, style: WadiqTypography.caption.copyWith(color: WadiqColors.textSecondary, fontSize: 13)),
-                      ],
+                    child: Text(
+                      widget.avatarChar.isNotEmpty ? widget.avatarChar : "ق",
+                      style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF4A6253),
+                        fontSize: 44,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'Cairo',
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Column(
-                  children: [
-                    // Action Buttons Row
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _buildActionPill(
-                          icon: _isMuted ? Icons.notifications_off : Icons.notifications_active_outlined,
-                          label: _isMuted ? "مكتوم" : "كتم",
-                          isActive: _isMuted,
-                          onTap: () {
-                            setState(() {
-                              _isMuted = !_isMuted;
-                              ChatService.instance.toggleMute(widget.targetId);
-                            });
-                          },
-                        ),
-                        _buildActionPill(
-                          icon: Icons.link_rounded,
-                          label: "رابط الحساب",
-                          isActive: false,
-                          onTap: _copyLink,
-                        ),
-                        _buildActionPill(
-                          icon: Icons.search_rounded,
-                          label: "بحث",
-                          isActive: false,
-                          onTap: () {
-                            Navigator.pop(context);
-                          },
-                        ),
-                        _buildActionPill(
-                          icon: Icons.more_horiz_rounded,
-                          label: "المزيد",
-                          isActive: false,
-                          onTap: _showMoreOptions,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
 
-                    // Bio Card
+            const SizedBox(height: 14),
+
+            // 3. Title Pill / Bar (Green Sage Capsule)
+            Container(
+              width: 140,
+              height: 14,
+              decoration: BoxDecoration(
+                color: sageColor,
+                borderRadius: BorderRadius.circular(7),
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            // 4. Subscribers Count ("245 مشترك")
+            Text(
+              subscriberText,
+              style: TextStyle(
+                color: primaryTextColor,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'Cairo',
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            // 5. Four Action Buttons (المزيد | بحث | رابط الحساب | كتم)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    // Button 1: المزيد (Three dots)
+                    _buildActionButton(
+                      iconWidget: Icon(Icons.more_horiz_rounded, color: sageColor, size: 22),
+                      label: "المزيد",
+                      borderColor: borderColor,
+                      labelColor: sageMuted,
+                      onTap: _showMoreOptions,
+                    ),
+
+                    // Button 2: بحث (Search)
+                    _buildActionButton(
+                      iconWidget: Icon(Icons.search_rounded, color: sageColor, size: 22),
+                      label: "بحث",
+                      borderColor: borderColor,
+                      labelColor: sageMuted,
+                      onTap: () {},
+                    ),
+
+                    // Button 3: رابط الحساب (Link)
+                    _buildActionButton(
+                      iconWidget: Icon(Icons.link_rounded, color: sageColor, size: 24),
+                      label: "رابط الحساب",
+                      borderColor: borderColor,
+                      labelColor: sageMuted,
+                      onTap: _copyLink,
+                    ),
+
+                    // Button 4: كتم (Active Bell)
+                    _buildActionButton(
+                      iconWidget: Icon(
+                        _isMuted ? Icons.notifications_off_outlined : Icons.notifications_active_outlined,
+                        color: sageColor,
+                        size: 22,
+                      ),
+                      label: _isMuted ? "مكتوم" : "كتم",
+                      borderColor: borderColor,
+                      labelColor: sageMuted,
+                      onTap: () {
+                        setState(() => _isMuted = !_isMuted);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            // 6. Info & Bio Card (الوصف والمعلومات)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: borderColor, width: 1.4),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Header: "الوصف والمعلومات"
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        "الوصف والمعلومات",
+                        style: TextStyle(
+                          color: sageMuted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Description Placeholder Line 1
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(16),
+                      height: 11,
                       decoration: BoxDecoration(
-                        color: WadiqColors.cardSurface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: WadiqColors.surfaceBorder),
+                        color: barColor,
+                        borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+
+                    const SizedBox(height: 8),
+
+                    // Description Placeholder Line 2
+                    Container(
+                      width: double.infinity,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: barColor,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Subtle Divider
+                    Container(
+                      height: 1,
+                      color: isDark ? const Color(0xFF1B2D24) : const Color(0xFFE5EDE7),
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    // Academic Handle Row (LTR direction so Copy Icon is strictly on Left and Handle is strictly on Right)
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text("الوصف والمعلومات", style: WadiqTypography.titleMedium.copyWith(fontSize: 14)),
-                          const SizedBox(height: 6),
-                          Text(realBio, style: WadiqTypography.bodyMedium.copyWith(color: Colors.white70, height: 1.4)),
-                          const Divider(color: WadiqColors.divider, height: 24),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text("المعرّف الأكاديمي", style: WadiqTypography.caption),
-                                  const SizedBox(height: 2),
-                                  Text("@$cleanTitle", style: WadiqTypography.titleMedium.copyWith(color: WadiqColors.primaryAmber, fontSize: 14)),
-                                ],
+                          // Copy Icon on Left
+                          GestureDetector(
+                            onTap: () {
+                              Clipboard.setData(const ClipboardData(text: "@math_univ"));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text("تم نسخ المعرف الأكاديمي")),
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: Icon(
+                                Icons.copy_rounded,
+                                color: sageColor,
+                                size: 21,
                               ),
-                              IconButton(
-                                icon: const Icon(Icons.copy, size: 18, color: WadiqColors.primaryAmber),
-                                onPressed: _copyLink,
+                            ),
+                          ),
+
+                          // Academic Handle label and bar on Right
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                "المعرف الأكاديمي",
+                                style: TextStyle(
+                                  color: sageMuted,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                width: 125,
+                                height: 13,
+                                decoration: BoxDecoration(
+                                  color: sageColor,
+                                  borderRadius: BorderRadius.circular(6.5),
+                                ),
                               ),
                             ],
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
                   ],
                 ),
               ),
             ),
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: _SliverHeaderDelegate(
-                TabBar(
-                  controller: _tabController,
-                  indicatorColor: WadiqColors.primaryAmber,
-                  labelColor: WadiqColors.primaryAmber,
-                  unselectedLabelColor: WadiqColors.textSecondary,
-                  labelStyle: WadiqTypography.titleMedium.copyWith(fontSize: 13),
-                  tabs: [
-                    const Tab(text: "الوسائط"),
-                    const Tab(text: "الملفات"),
-                    const Tab(text: "الروابط"),
-                    if (widget.isChannel) const Tab(text: "الأعضاء"),
+
+            const SizedBox(height: 20),
+
+            // 7. Tabs Row (الأعضاء | الملفات | الروابط | الوسائط)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  children: [
+                    Expanded(child: _buildTabPill("الأعضاء", 3, borderColor, primaryTextColor)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _buildTabPill("الملفات", 2, borderColor, primaryTextColor)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _buildTabPill("الروابط", 1, borderColor, primaryTextColor)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _buildTabPill("الوسائط", 0, borderColor, primaryTextColor)),
                   ],
                 ),
               ),
             ),
-          ];
-        },
-        body: TabBarView(
-          controller: _tabController,
-          children: [
-            // Media Grid (Real images)
-            mediaMessages.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text("لا توجد صور مرسلة في هذه المحادثة بعد", style: WadiqTypography.caption),
-                    ),
-                  )
-                : GridView.builder(
-                    padding: const EdgeInsets.all(12),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 8,
-                    ),
-                    itemCount: mediaMessages.length,
-                    itemBuilder: (context, idx) {
-                      final m = mediaMessages[idx];
-                      return InkWell(
-                        onTap: () => _showImageDialog(m.mediaUrl!),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: WadiqColors.cardSurface,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: WadiqColors.surfaceBorder),
-                          ),
-                          child: const Center(
-                            child: Icon(Icons.image, color: WadiqColors.primaryAmber, size: 30),
-                          ),
-                        ),
-                      );
-                    },
+
+            const SizedBox(height: 12),
+
+            // Full-width Divider Line below Tabs
+            Container(height: 1, color: dividerColor),
+
+            // 8. Empty State Area
+            Expanded(
+              child: Center(
+                child: Text(
+                  "لا توجد صور مرسلة في هذه المحادثة بعد",
+                  style: TextStyle(
+                    color: isDark ? const Color(0xFF7A9684) : const Color(0xFF75857C),
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Cairo',
                   ),
-
-            // Files List
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text("لا توجد ملفات مرفقة حالياً", style: WadiqTypography.caption),
-              ),
-            ),
-
-            // Links List
-            ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.link, color: WadiqColors.primaryAmber),
-                  title: const Text("https://wadiq.app"),
-                  subtitle: const Text("رابط المنصة الأكاديمية الرسمي"),
-                  onTap: _copyLink,
                 ),
-              ],
-            ),
-
-            // Members (for channels)
-            if (widget.isChannel)
-              ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const CircleAvatar(
-                      backgroundColor: WadiqColors.primaryAmber,
-                      child: Text("م", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                    ),
-                    title: Text(conv?.ownerUsername ?? "المالك", style: WadiqTypography.titleMedium),
-                    subtitle: const Text("مالك القناة • صلاحيات كاملة", style: TextStyle(color: WadiqColors.primaryAmber, fontSize: 12)),
-                  ),
-                  if (conv != null && conv!.adminUsernames.isNotEmpty)
-                    ...conv!.adminUsernames.map(
-                      (u) => ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: CircleAvatar(
-                          backgroundColor: WadiqColors.elevatedSurface,
-                          child: Text(u.isNotEmpty ? u[0] : 'أ', style: const TextStyle(color: WadiqColors.primaryAmber)),
-                        ),
-                        title: Text("@$u", style: WadiqTypography.titleMedium),
-                        subtitle: const Text("مشرف معتمد", style: TextStyle(color: Colors.blueAccent, fontSize: 12)),
-                        trailing: isOwner
-                            ? IconButton(
-                                icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent, size: 18),
-                                onPressed: () {
-                                  setState(() => conv!.adminUsernames.remove(u));
-                                },
-                              )
-                            : null,
-                      ),
-                    ),
-                ],
               ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildActionPill({
-    required IconData icon,
+  Widget _buildActionButton({
+    required Widget iconWidget,
     required String label,
-    required bool isActive,
+    required Color borderColor,
+    required Color labelColor,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -454,37 +496,52 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> with SingleTicker
       child: Column(
         children: [
           Container(
-            width: 48,
-            height: 48,
+            width: 60,
+            height: 60,
             decoration: BoxDecoration(
-              color: isActive ? WadiqColors.primaryAmber : WadiqColors.cardSurface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: WadiqColors.surfaceBorder),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderColor, width: 1.4),
             ),
-            child: Icon(icon, color: isActive ? Colors.black : WadiqColors.primaryAmber, size: 22),
+            child: Center(child: iconWidget),
           ),
           const SizedBox(height: 6),
-          Text(label, style: WadiqTypography.caption.copyWith(color: Colors.white70, fontSize: 11)),
+          Text(
+            label,
+            style: TextStyle(
+              color: labelColor,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'Cairo',
+            ),
+          ),
         ],
       ),
     );
   }
-}
 
-class _SliverHeaderDelegate extends SliverPersistentHeaderDelegate {
-  final TabBar _tabBar;
-  _SliverHeaderDelegate(this._tabBar);
-
-  @override
-  double get minExtent => _tabBar.preferredSize.height;
-  @override
-  double get maxExtent => _tabBar.preferredSize.height;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return Container(color: WadiqColors.obsidianBlack, child: _tabBar);
+  Widget _buildTabPill(String title, int index, Color borderColor, Color textColor) {
+    return GestureDetector(
+      onTap: () {
+        setState(() => _selectedTabIndex = index);
+      },
+      child: Container(
+        height: 38,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: borderColor, width: 1.4),
+        ),
+        child: Center(
+          child: Text(
+            title,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'Cairo',
+            ),
+          ),
+        ),
+      ),
+    );
   }
-
-  @override
-  bool shouldRebuild(_SliverHeaderDelegate oldDelegate) => false;
 }

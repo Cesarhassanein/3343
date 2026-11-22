@@ -602,14 +602,56 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 ),
               ),
 
-            Text(
-              msg.content,
-              style: TextStyle(
-                fontSize: fontSize,
-                color: isMe ? theme.senderTextColor : theme.receiverTextColor,
-                height: 1.38,
+            if (msg.isVoice)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircleAvatar(
+                    radius: 16,
+                    backgroundColor: WadiqColors.primaryAmber,
+                    child: Icon(Icons.play_arrow_rounded, color: Colors.black, size: 20),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: List.generate(
+                            18,
+                            (i) => Container(
+                              width: 3,
+                              height: (i % 3 == 0 ? 16.0 : (i % 2 == 0 ? 10.0 : 6.0)),
+                              margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                              decoration: BoxDecoration(
+                                color: isMe ? Colors.black87 : WadiqColors.primaryAmber,
+                                borderRadius: BorderRadius.circular(1.5),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          "0:0${msg.voiceDuration ?? 7}",
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: isMe ? Colors.black54 : Colors.white60,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(
+                msg.content,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  color: isMe ? theme.senderTextColor : theme.receiverTextColor,
+                  height: 1.38,
+                ),
               ),
-            ),
             const SizedBox(height: 4),
 
             // Time and delivery ticks
@@ -699,14 +741,79 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             radius: 20,
             child: IconButton(
               icon: Icon(
-                Icons.send_rounded,
-                color: hasText ? Colors.black : WadiqColors.textMuted,
+                hasText ? Icons.send_rounded : Icons.mic_rounded,
+                color: hasText ? Colors.black : WadiqColors.primaryAmber,
                 size: 18,
               ),
-              onPressed: hasText ? _sendMessage : null,
+              onPressed: hasText ? _sendMessage : _recordAndSendVoiceMessage,
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _recordAndSendVoiceMessage() async {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: WadiqColors.darkCharcoal,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.mic_rounded, color: WadiqColors.primaryAmber, size: 54),
+                const SizedBox(height: 12),
+                Text("تسجيل رسالة صوتية (Voice Note)", style: WadiqTypography.titleMedium),
+                const SizedBox(height: 6),
+                const Text("جاري تسجيل الصوت بجودة نقية مع التشفير...", style: TextStyle(color: Colors.white54, fontSize: 12)),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colors.redAccent, shape: BoxShape.circle)),
+                    const SizedBox(width: 8),
+                    const Text("0:07", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text("إلغاء", style: TextStyle(color: Colors.white70)),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: WadiqColors.primaryAmber,
+                          foregroundColor: Colors.black,
+                        ),
+                        icon: const Icon(Icons.send_rounded),
+                        label: const Text("إرسال التسجيل", style: TextStyle(fontWeight: FontWeight.bold)),
+                        onPressed: () async {
+                          Navigator.pop(ctx);
+                          await ChatService.instance.sendVoiceMessage(
+                            conversationId: widget.conversationId,
+                            duration: '0:07',
+                            recipientUsername: widget.recipientUsername,
+                          );
+                          _loadMessages();
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

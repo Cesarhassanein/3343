@@ -56,42 +56,48 @@ class AiTutorService {
   }
 
   Future<String> _callGeminiApi(String key, String prompt) async {
-    final url = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$key',
-    );
+    // Try gemini-2.0-flash first, then gemini-1.5-flash
+    for (final model in ['gemini-2.0-flash', 'gemini-1.5-flash']) {
+      try {
+        final url = Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key',
+        );
 
-    final response = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        "contents": [
-          {
-            "parts": [
+        final response = await http.post(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            "contents": [
               {
-                "text": "أنت مساعد ودق الذكي، المساعد الأكاديمي والبرمجي المتخصص لطلاب الجامعات والمطورين في منصة ودق الوطنية. أجب باللغة العربية الفصحى بأسلوب دقيق، تعليمي، ومشجع. نسق إجابتك باستخدام Markdown الجميل والعناوين والنقاط البرمجية الواضحة عند الحاجة.\n\nسؤال المستخدم:\n$prompt"
+                "parts": [
+                  {
+                    "text": "أنت مساعد ودق الذكي، المساعد الأكاديمي والبرمجي المتخصص لطلاب الجامعات والمطورين في منصة ودق. أجب باللغة العربية الفصحى بأسلوب دقيق، تعليمي، ومشجع. نسق إجابتك باستخدام Markdown الجميل والعناوين والنقاط البرمجية الواضحة عند الحاجة.\n\nسؤال المستخدم:\n$prompt"
+                  }
+                ]
               }
-            ]
-          }
-        ],
-        "generationConfig": {
-          "temperature": 0.7,
-          "maxOutputTokens": 1200
-        }
-      }),
-    );
+            ],
+            "generationConfig": {
+              "temperature": 0.7,
+              "maxOutputTokens": 1200
+            }
+          }),
+        );
 
-    if (response.statusCode == 200) {
-      final json = jsonDecode(utf8.decode(response.bodyBytes));
-      final candidates = json['candidates'] as List?;
-      if (candidates != null && candidates.isNotEmpty) {
-        final content = candidates[0]['content'];
-        final parts = content['parts'] as List?;
-        if (parts != null && parts.isNotEmpty) {
-          return parts[0]['text']?.toString().trim() ?? '';
+        if (response.statusCode == 200) {
+          final json = jsonDecode(utf8.decode(response.bodyBytes));
+          final candidates = json['candidates'] as List?;
+          if (candidates != null && candidates.isNotEmpty) {
+            final content = candidates[0]['content'];
+            final parts = content['parts'] as List?;
+            if (parts != null && parts.isNotEmpty) {
+              final result = parts[0]['text']?.toString().trim() ?? '';
+              if (result.isNotEmpty) return result;
+            }
+          }
         }
-      }
+      } catch (_) {}
     }
-    throw StateError('Gemini API status: ${response.statusCode}');
+    throw StateError('Gemini API call unsuccessful');
   }
 
   String _fallbackResponse(String prompt) {

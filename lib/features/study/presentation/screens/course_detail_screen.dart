@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
-import '../../../../core/widgets/wadiq_button.dart';
 import 'lesson_player_screen.dart';
+import '../../../auth/presentation/screens/register_screen.dart';
 
 class CourseDetailScreen extends StatefulWidget {
   final String title;
@@ -10,96 +10,83 @@ class CourseDetailScreen extends StatefulWidget {
   final double progress;
   final int lessonsCount;
   final IconData icon;
+  final bool? initialDarkMode;
 
   const CourseDetailScreen({
     super.key,
-    required this.title,
-    required this.instructor,
-    required this.progress,
-    required this.lessonsCount,
-    required this.icon,
+    this.title = 'مسار تخصصي معتمد',
+    this.instructor = 'أ.د. سمير البغدادي',
+    this.progress = 0.60,
+    this.lessonsCount = 18,
+    this.icon = Icons.calculate_outlined,
+    this.initialDarkMode,
   });
 
   @override
   State<CourseDetailScreen> createState() => _CourseDetailScreenState();
 }
 
-class _CourseDetailScreenState extends State<CourseDetailScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _CourseDetailScreenState extends State<CourseDetailScreen> {
+  late bool _isDarkMode;
+  int _selectedTabIndex = 0; // 0: المنهاج والدروس, 1: عن المسار, 2: المناقشات والأسئلة
+  final Set<int> _expandedUnits = {0}; // Unit 0 expanded by default
 
   final List<Map<String, dynamic>> _syllabus = [
     {
       'title': 'الوحدة الأولى: المفاهيم الأساسية والبيئة التطويرية',
-      'duration': '1 ساعة 45 دقيقة',
+      'subtitle': '3 دروس • 1 ساعة 45 دقيقة',
       'lessons': [
         {
           'id': '1',
           'title': 'المقدمة وهندسة النظام في المنصة',
           'duration': '12:30',
-          'isCompleted': true,
-          'isFree': true,
         },
         {
           'id': '2',
           'title': 'تثبيت الأدوات وإعداد بيئة العمل',
           'duration': '18:15',
-          'isCompleted': true,
-          'isFree': true,
         },
         {
           'id': '3',
-          'title': 'بنية المشروع ومبادئ Clean Architecture',
+          'title': 'بنية المشروع ومبادئ',
           'duration': '24:40',
-          'isCompleted': true,
-          'isFree': false,
         },
       ],
     },
     {
       'title': 'الوحدة الثانية: البرمجة المتقدمة وإدارة الحالة',
-      'duration': '2 ساعة 30 دقيقة',
+      'subtitle': '3 دروس • 2 ساعة 30 دقيقة',
       'lessons': [
         {
           'id': '4',
           'title': 'إدارة الحالة الموزعة والتفاعل اللحظي',
           'duration': '22:10',
-          'isCompleted': false,
-          'isFree': false,
         },
         {
           'id': '5',
           'title': 'التعامل مع Realtime WebSockets و Supabase',
           'duration': '31:05',
-          'isCompleted': false,
-          'isFree': false,
         },
         {
           'id': '6',
           'title': 'تحسين الأداء والتخزين المؤقت LRU',
           'duration': '27:50',
-          'isCompleted': false,
-          'isFree': false,
         },
       ],
     },
     {
       'title': 'الوحدة الثالثة: المشروع التطبيقي والنشر النهائي',
-      'duration': '3 ساعات 10 دقائق',
+      'subtitle': '2 دروس • 3 ساعات 10 دقائق',
       'lessons': [
         {
           'id': '7',
           'title': 'بناء واجهات المستخدم التفاعلية RTL',
           'duration': '35:00',
-          'isCompleted': false,
-          'isFree': false,
         },
         {
           'id': '8',
           'title': 'اختبارات الوحدة والنشر متعدد المنصات',
           'duration': '40:20',
-          'isCompleted': false,
-          'isFree': false,
         },
       ],
     },
@@ -108,397 +95,322 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    final uri = Uri.base;
+    if (uri.queryParameters.containsKey('theme')) {
+      _isDarkMode = uri.queryParameters['theme'] != 'light';
+    } else {
+      _isDarkMode = widget.initialDarkMode ?? AuthSessionTheme.isDarkMode;
+    }
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
+  void _toggleTheme() {
+    setState(() {
+      _isDarkMode = !_isDarkMode;
+      AuthSessionTheme.isDarkMode = _isDarkMode;
+    });
+  }
+
+  void _openLesson(String lessonTitle, [String duration = '12:30']) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => LessonPlayerScreen(
+          lessonTitle: lessonTitle,
+          courseTitle: widget.title,
+          lessonDuration: duration,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = _isDarkMode;
+    final bgColor = isDark ? const Color(0xFF081016) : Colors.white;
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF1C2A20);
+    final sageColor = const Color(0xFF759D80);
+    final sageMuted = isDark ? const Color(0xFF8EA996) : const Color(0xFF4A6253);
+    final borderColor = isDark ? const Color(0xFF334D40) : const Color(0xFFA5C4AF);
+    final trackColor = isDark ? const Color(0xFF1B2E24) : const Color(0xFFE5EDE7);
+    final badgeBg = isDark ? const Color(0xFF3B5648) : const Color(0xFF759D80);
+    final tabBg = isDark ? const Color(0xFF13222B) : const Color(0xFFEFF5F1);
+
     return Scaffold(
-      body: NestedScrollView(
-        headerSliverBuilder: (context, innerBoxIsScrolled) {
-          return [
-            SliverAppBar(
-              expandedHeight: 220,
-              pinned: true,
-              leading: IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
-                onPressed: () => Navigator.pop(context),
-              ),
-              flexibleSpace: FlexibleSpaceBar(
-                background: Stack(
-                  fit: StackFit.expand,
+      backgroundColor: bgColor,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Top Bar: Back Arrow on Right, Theme Switch tap
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            WadiqColors.obsidianBlack,
-                            WadiqColors.darkCharcoal,
-                            Color(0xFF201614),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          widget.icon,
-                          size: 80,
-                          color: WadiqColors.primaryAmber.withValues(alpha: 0.3),
-                        ),
+                    GestureDetector(
+                      onTap: _toggleTheme,
+                      child: Container(
+                        width: 40,
+                        height: 30,
+                        color: Colors.transparent,
                       ),
                     ),
-                    Positioned(
-                      bottom: 16,
-                      left: 16,
-                      right: 16,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: WadiqColors.primaryAmber.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: WadiqColors.primaryAmber.withValues(alpha: 0.5),
-                              ),
-                            ),
-                            child: Text(
-                              "مسار تخصصي معتمد",
-                              style: WadiqTypography.badge.copyWith(
-                                color: WadiqColors.primaryAmber,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            widget.title,
-                            style: WadiqTypography.titleLarge.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
+                    IconButton(
+                      icon: Icon(
+                        Icons.arrow_forward_rounded,
+                        color: primaryTextColor,
+                        size: 24,
                       ),
+                      onPressed: () => Navigator.of(context).maybePop(),
                     ),
                   ],
                 ),
               ),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
+
+            // Scrollable Content
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Instructor Row
+                    // 1. Course Title ("مسار تخصصي معتمد")
+                    Text(
+                      widget.title.isNotEmpty ? widget.title : "مسار تخصصي معتمد",
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: primaryTextColor,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // 2. Instructor Info Row (Avatar on Right, Details on Left)
                     Row(
+                      textDirection: TextDirection.rtl,
                       children: [
-                        CircleAvatar(
-                          radius: 20,
-                          backgroundColor: WadiqColors.primaryAmber,
-                          child: Text(
-                            widget.instructor.isNotEmpty ? widget.instructor[0] : "م",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
+                        // Avatar Circle
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isDark ? Colors.transparent : sageColor,
+                            border: Border.all(color: sageColor, width: 1.8),
+                          ),
+                          child: const Center(
+                            child: Text(
+                              "أ",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: 'Cairo',
+                              ),
                             ),
                           ),
                         ),
                         const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  widget.instructor,
-                                  style: WadiqTypography.titleMedium,
+
+                        // Name & Rating
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                widget.instructor.isNotEmpty ? widget.instructor : "أ.د. سمير البغدادي",
+                                textAlign: TextAlign.right,
+                                style: TextStyle(
+                                  color: primaryTextColor,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  fontFamily: 'Cairo',
                                 ),
-                                const SizedBox(width: 6),
-                                const Icon(
-                                  Icons.verified,
-                                  size: 16,
-                                  color: WadiqColors.primaryAmber,
-                                ),
-                              ],
-                            ),
-                            Text(
-                              "مدرس معتمد • تقييم 4.9 (420 مراجعة)",
-                              style: WadiqTypography.caption,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    // Course Metrics Bar
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: WadiqColors.cardSurface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: WadiqColors.surfaceBorder),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          _buildMetric(Icons.video_collection_outlined,
-                              "${widget.lessonsCount} درساً"),
-                          _buildMetric(Icons.schedule_outlined, "7.5 ساعة"),
-                          _buildMetric(Icons.people_outline, "1,420 طالباً"),
-                          _buildMetric(Icons.workspace_premium_outlined, "شهادة"),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    // Progress Header if enrolled
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text("نسبة الإنجاز في المسار",
-                                style: WadiqTypography.bodyMedium),
-                            Text(
-                              "${(widget.progress * 100).toInt()}% مكتمل",
-                              style: WadiqTypography.badge.copyWith(
-                                color: WadiqColors.primaryAmber,
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: widget.progress,
-                            minHeight: 8,
-                            backgroundColor: WadiqColors.surfaceBorder,
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              WadiqColors.primaryAmber,
-                            ),
+                              const SizedBox(height: 2),
+                              Text(
+                                "مدرس معتمد • تقييم 4.9 (420 مراجعة)",
+                                textAlign: TextAlign.right,
+                                style: TextStyle(
+                                  color: sageMuted,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
+
+                    const SizedBox(height: 18),
+
+                    // 3. Four Stats Badges / Capsules
+                    Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: Row(
+                        children: [
+                          Expanded(child: _buildBadge(badgeBg, "18 درساً", Icons.play_circle_outline_rounded)),
+                          const SizedBox(width: 6),
+                          Expanded(child: _buildBadge(badgeBg, "7.5 ساعة", Icons.access_time_rounded)),
+                          const SizedBox(width: 6),
+                          Expanded(child: _buildBadge(badgeBg, "1,420 طالباً", Icons.people_outline_rounded)),
+                          const SizedBox(width: 6),
+                          Expanded(child: _buildBadge(badgeBg, "شهادة", Icons.workspace_premium_outlined)),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 22),
+
+                    // 4. Progress Section: "نسبة الإنجاز في المسار" + Bar
+                    Text(
+                      "نسبة الإنجاز في المسار",
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: primaryTextColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Progress Bar (starting from Left, 60% fill)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: Container(
+                        height: 6,
+                        color: trackColor,
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: widget.progress > 0 ? widget.progress : 0.60,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: sageColor,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 22),
+
+                    // 5. Tabs Row (المناقشات والأسئلة | عن المسار | المنهاج والدروس)
+                    Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: Row(
+                        children: [
+                          Expanded(child: _buildTabPill("المناقشات والأسئلة", 2, tabBg, borderColor, primaryTextColor)),
+                          const SizedBox(width: 8),
+                          Expanded(child: _buildTabPill("عن المسار", 1, tabBg, borderColor, primaryTextColor)),
+                          const SizedBox(width: 8),
+                          Expanded(child: _buildTabPill("المنهاج والدروس", 0, tabBg, borderColor, primaryTextColor)),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // 6. Units Accordion List
+                    ...List.generate(_syllabus.length, (unitIdx) {
+                      final unit = _syllabus[unitIdx];
+                      final isExpanded = _expandedUnits.contains(unitIdx);
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _buildUnitCard(
+                          unitIndex: unitIdx,
+                          unit: unit,
+                          isExpanded: isExpanded,
+                          borderColor: borderColor,
+                          primaryTextColor: primaryTextColor,
+                          sageMuted: sageMuted,
+                          isDark: isDark,
+                        ),
+                      );
+                    }),
+
+                    const SizedBox(height: 12),
                   ],
                 ),
               ),
             ),
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: _SliverTabHeaderDelegate(
-                TabBar(
-                  controller: _tabController,
-                  indicatorColor: WadiqColors.primaryAmber,
-                  labelColor: WadiqColors.primaryAmber,
-                  unselectedLabelColor: WadiqColors.textSecondary,
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  tabs: const [
-                    Tab(text: "المنهاج والدروس"),
-                    Tab(text: "عن المسار"),
-                    Tab(text: "المناقشات والأسئلة"),
-                  ],
-                ),
-              ),
-            ),
-          ];
-        },
-        body: TabBarView(
-          controller: _tabController,
-          children: [
-            // Tab 1: Syllabus
-            _buildSyllabusTab(),
-            // Tab 2: About
-            _buildAboutTab(),
-            // Tab 3: Discussion
-            _buildDiscussionTab(),
-          ],
-        ),
-      ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: const BoxDecoration(
-          color: WadiqColors.cardSurface,
-          border: Border(
-            top: BorderSide(color: WadiqColors.surfaceBorder),
-          ),
-        ),
-        child: SafeArea(
-          child: WadiqButton(
-            text: widget.progress > 0 ? "متابعة التعلم الآن" : "التسجيل في المسار مجاناً",
-            icon: Icons.play_circle_fill,
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => LessonPlayerScreen(
-                    courseTitle: widget.title,
-                    lessonTitle: _syllabus.first['lessons'][0]['title'],
-                    lessonDuration: _syllabus.first['lessons'][0]['duration'],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
 
-  Widget _buildMetric(IconData icon, String text) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: WadiqColors.primaryAmber),
-        const SizedBox(width: 6),
-        Text(text, style: WadiqTypography.caption),
-      ],
-    );
-  }
-
-  Widget _buildSyllabusTab() {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      itemCount: _syllabus.length,
-      itemBuilder: (context, index) {
-        final chapter = _syllabus[index];
-        final List lessons = chapter['lessons'];
-        return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: BoxDecoration(
-            color: WadiqColors.cardSurface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: WadiqColors.surfaceBorder),
-          ),
-          child: Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              initiallyExpanded: index == 0,
-              title: Text(
-                chapter['title'],
-                style: WadiqTypography.titleMedium.copyWith(fontSize: 14),
-              ),
-              subtitle: Text(
-                "${lessons.length} دروس • ${chapter['duration']}",
-                style: WadiqTypography.caption,
-              ),
-              children: lessons.map((lesson) {
-                final bool isDone = lesson['isCompleted'] == true;
-                return ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  leading: CircleAvatar(
-                    radius: 14,
-                    backgroundColor: isDone
-                        ? WadiqColors.success.withValues(alpha: 0.2)
-                        : WadiqColors.elevatedSurface,
-                    child: Icon(
-                      isDone ? Icons.check : Icons.play_arrow,
-                      size: 16,
-                      color: isDone ? WadiqColors.success : WadiqColors.primaryAmber,
+            // 7. Bottom Action Button: "متابعة التعلم الآن"
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: () => _openLesson("المقدمة وهندسة النظام في المنصة"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: sageColor,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(26),
                     ),
                   ),
-                  title: Text(
-                    lesson['title'],
-                    style: WadiqTypography.bodyMedium.copyWith(
-                      fontSize: 13,
-                      color: isDone
-                          ? WadiqColors.textSecondary
-                          : WadiqColors.textPrimary,
-                    ),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        lesson['duration'],
-                        style: WadiqTypography.caption.copyWith(fontSize: 12),
+                      Icon(
+                        Icons.play_circle_outline_rounded,
+                        color: isDark ? const Color(0xFF101C18) : Colors.white,
+                        size: 20,
                       ),
                       const SizedBox(width: 8),
-                      const Icon(
-                        Icons.chevron_left,
-                        size: 18,
-                        color: WadiqColors.textMuted,
+                      Text(
+                        "متابعة التعلم الآن",
+                        style: TextStyle(
+                          color: isDark ? const Color(0xFF101C18) : Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: 'Cairo',
+                        ),
                       ),
                     ],
                   ),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => LessonPlayerScreen(
-                          courseTitle: widget.title,
-                          lessonTitle: lesson['title'],
-                          lessonDuration: lesson['duration'],
-                        ),
-                      ),
-                    );
-                  },
-                );
-              }).toList(),
+                ),
+              ),
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildAboutTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          "نظرة عامة على المسار",
-          style: WadiqTypography.titleLarge.copyWith(fontSize: 16),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          "يقدم هذا المسار التعليمي الشامل أحدث المفاهيم البرمجية لتطوير تطبيقات تفاعلية متكاملة، بالاعتماد على أفضل الممارسات المتبعة في المشاريع الضخمة.\n\nيشمل المنهج دراسة الهندسة النظيفة (Clean Architecture)، التكامل اللحظي مع قواعد البيانات بدون قيود الاحتكار، ودمج الذكاء الاصطناعي لرفع كفاءة البرمجة.",
-          style: WadiqTypography.bodyMedium.copyWith(
-            color: WadiqColors.textSecondary,
-            height: 1.6,
-          ),
-        ),
-        const SizedBox(height: 20),
-        Text(
-          "المتطلبات السابقة",
-          style: WadiqTypography.titleLarge.copyWith(fontSize: 16),
-        ),
-        const SizedBox(height: 8),
-        _buildRequirementItem("معرفة أساسية بمبادئ البرمجة كائنية التوجه (OOP)."),
-        _buildRequirementItem("حاسوب متصل بالإنترنت ومجهز لتثبيت حزم التطوير."),
-        _buildRequirementItem("الرغبة في بناء مشاريع عربية بمعايير عالمية."),
-      ],
-    );
-  }
-
-  Widget _buildRequirementItem(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+  Widget _buildBadge(Color bg, String text, IconData icon) {
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.check_circle_outline,
-              size: 18, color: WadiqColors.primaryAmber),
-          const SizedBox(width: 8),
-          Expanded(
+          Icon(icon, color: Colors.white, size: 16),
+          const SizedBox(width: 4),
+          Flexible(
             child: Text(
               text,
-              style: WadiqTypography.bodyMedium.copyWith(
-                color: WadiqColors.textSecondary,
-                fontSize: 13,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'Cairo',
               ),
             ),
           ),
@@ -507,128 +419,189 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     );
   }
 
-  Widget _buildDiscussionTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: WadiqColors.cardSurface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: WadiqColors.surfaceBorder),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.forum_outlined,
-                  color: WadiqColors.primaryAmber, size: 28),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text("مجتمع النقاش المباشر",
-                        style: WadiqTypography.titleMedium.copyWith(fontSize: 14)),
-                    const SizedBox(height: 2),
-                    Text("اطرح أسئلتك على المدرس وزملائك في المسار",
-                        style: WadiqTypography.caption),
-                  ],
-                ),
-              ),
-              WadiqButton(
-                text: "سؤال جديد",
-                height: 36,
-                onPressed: () {},
-              ),
-            ],
+  Widget _buildTabPill(String title, int idx, Color tabBg, Color borderColor, Color textColor) {
+    final isSelected = _selectedTabIndex == idx;
+    return GestureDetector(
+      onTap: () {
+        setState(() => _selectedTabIndex = idx);
+      },
+      child: Container(
+        height: 40,
+        decoration: BoxDecoration(
+          color: tabBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderColor, width: 1.2),
+        ),
+        child: Center(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+              fontFamily: 'Cairo',
+            ),
           ),
         ),
-        const SizedBox(height: 16),
-        _buildQuestionCard(
-          author: "سجاد علي",
-          timeAgo: "منذ 4 ساعات",
-          question: "كيف يمكن تفادي مشاكل الاتصال أثناء الاشتراك في Realtime WebSocket؟",
-          answersCount: 3,
-        ),
-        const SizedBox(height: 12),
-        _buildQuestionCard(
-          author: "فاطمة أحمد",
-          timeAgo: "أمس",
-          question: "هل يفضل استخدام BLoC أو Riverpod في تطبيقات الوسائط التفاعلية؟",
-          answersCount: 7,
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _buildQuestionCard({
-    required String author,
-    required String timeAgo,
-    required String question,
-    required int answersCount,
+  Widget _buildUnitCard({
+    required int unitIndex,
+    required Map<String, dynamic> unit,
+    required bool isExpanded,
+    required Color borderColor,
+    required Color primaryTextColor,
+    required Color sageMuted,
+    required bool isDark,
   }) {
+    final lessons = (unit['lessons'] as List<dynamic>?) ?? [];
+
     return Container(
-      padding: const EdgeInsets.all(14),
+      width: double.infinity,
       decoration: BoxDecoration(
-        color: WadiqColors.cardSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: WadiqColors.surfaceBorder),
+        border: Border.all(color: borderColor, width: 1.4),
       ),
+      padding: const EdgeInsets.all(14),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 12,
-                backgroundColor: WadiqColors.elevatedSurface,
-                child: Text(
-                  author[0],
-                  style: const TextStyle(fontSize: 11, color: Colors.white),
+          // Unit Header
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                if (_expandedUnits.contains(unitIndex)) {
+                  _expandedUnits.remove(unitIndex);
+                } else {
+                  _expandedUnits.add(unitIndex);
+                }
+              });
+            },
+            child: Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                // Texts on Right
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        unit['title'] ?? '',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: primaryTextColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        unit['subtitle'] ?? '',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: sageMuted,
+                          fontSize: 12,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
+
+                // Chevron Up / Down on Left
+                Icon(
+                  isExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                  color: primaryTextColor,
+                  size: 22,
+                ),
+              ],
+            ),
+          ),
+
+          // Expanded Lessons List
+          if (isExpanded && lessons.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: borderColor, width: 1.2),
               ),
-              const SizedBox(width: 8),
-              Text(author, style: WadiqTypography.titleMedium.copyWith(fontSize: 12)),
-              const Spacer(),
-              Text(timeAgo, style: WadiqTypography.caption.copyWith(fontSize: 11)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(question, style: WadiqTypography.bodyMedium.copyWith(fontSize: 13)),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(Icons.chat_bubble_outline, size: 14, color: WadiqColors.textMuted),
-              const SizedBox(width: 4),
-              Text("$answersCount إجابات", style: WadiqTypography.caption),
-            ],
-          ),
+              child: Column(
+                children: List.generate(lessons.length, (lIdx) {
+                  final lesson = lessons[lIdx];
+                  final isLast = lIdx == lessons.length - 1;
+                  return InkWell(
+                    onTap: () => _openLesson(lesson['title'] ?? '', lesson['duration'] ?? '12:30'),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: Row(
+                        textDirection: TextDirection.rtl,
+                        children: [
+                          // Empty Circle check on Right
+                          Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: borderColor, width: 1.5),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+
+                          // Lesson Title
+                          Expanded(
+                            child: Text(
+                              lesson['title'] ?? '',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                color: primaryTextColor,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+
+                          // Duration & Chevron on Left
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: sageMuted,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  lesson['duration'] ?? '',
+                                  style: TextStyle(
+                                    color: primaryTextColor,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    fontFamily: 'Cairo',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
         ],
       ),
     );
-  }
-}
-
-class _SliverTabHeaderDelegate extends SliverPersistentHeaderDelegate {
-  final TabBar tabBar;
-
-  _SliverTabHeaderDelegate(this.tabBar);
-
-  @override
-  double get minExtent => tabBar.preferredSize.height;
-  @override
-  double get maxExtent => tabBar.preferredSize.height;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return Container(
-      color: WadiqColors.obsidianBlack,
-      child: tabBar,
-    );
-  }
-
-  @override
-  bool shouldRebuild(_SliverTabHeaderDelegate oldDelegate) {
-    return false;
   }
 }

@@ -10,7 +10,7 @@ import '../../../../core/services/chat_service.dart';
 import '../../../../core/services/wadiq_api_service.dart';
 import '../widgets/reel_video_player_widget.dart';
 import '../../../profile/presentation/screens/user_profile_screen.dart';
-import '../../../creation/presentation/screens/create_reel_screen.dart';
+import '../../../creation/presentation/screens/tiktok_camera_screen.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
 
 class ReelsScreen extends StatefulWidget {
@@ -40,15 +40,72 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
   bool _isScrubbing = false;
 
   // Search
-  bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
   // Rotating disc animation controller
   late AnimationController _discAnimationController;
 
-  // Caption expanded state per reel ID
+  // Preloaded controllers for upcoming 5 videos
+  final Map<String, VideoPlayerController> _preloadedControllers = {};
+
+  // Double tap heart pop animation
+  bool _showHeartAnimation = false;
+  Offset _heartPosition = Offset.zero;
   final Set<String> _expandedCaptions = {};
+
+  void _handleDoubleTapLike(ReelModel reel, Offset localPosition) {
+    if (!reel.isLiked) {
+      ReelService.instance.toggleLike(reel);
+    }
+    setState(() {
+      _showHeartAnimation = true;
+      _heartPosition = localPosition;
+    });
+    Future.delayed(const Duration(milliseconds: 700), () {
+      if (mounted) {
+        setState(() {
+          _showHeartAnimation = false;
+        });
+      }
+    });
+  }
+
+  void _preloadUpcomingVideos(int currentIdx, List<ReelModel> list) {
+    for (int i = 1; i <= 5; i++) {
+      final nextIdx = currentIdx + i;
+      if (nextIdx < list.length) {
+        final r = list[nextIdx];
+        if (!_preloadedControllers.containsKey(r.id)) {
+          final url = r.videoUrl.trim();
+          if (url.startsWith('http')) {
+            try {
+              final c = VideoPlayerController.networkUrl(
+                Uri.parse(url),
+                videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+              );
+              c.setVolume(0.0);
+              c.initialize().then((_) {
+                if (mounted) setState(() {});
+              }).catchError((_) {});
+              _preloadedControllers[r.id] = c;
+            } catch (_) {}
+          }
+        }
+      }
+    }
+
+    if (_preloadedControllers.length > 12) {
+      final keysToRemove = _preloadedControllers.keys
+          .where((k) => !list.skip(currentIdx).take(6).any((r) => r.id == k))
+          .take(5)
+          .toList();
+      for (var k in keysToRemove) {
+        _preloadedControllers[k]?.dispose();
+        _preloadedControllers.remove(k);
+      }
+    }
+  }
 
   // Landscape fullscreen mode
   bool _isLandscapeFullscreen = false;
@@ -118,10 +175,15 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
       _reels = list;
       _isLoading = false;
     });
+    _preloadUpcomingVideos(0, list);
   }
 
   @override
   void dispose() {
+    for (var c in _preloadedControllers.values) {
+      c.dispose();
+    }
+    _preloadedControllers.clear();
     _activeController?.removeListener(_onControllerUpdate);
     _discAnimationController.dispose();
     _pageController.dispose();
@@ -180,13 +242,225 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
 
   // --- 1. SEARCH FUNCTIONALITY ---
   void _toggleSearch() {
-    setState(() {
-      _isSearching = !_isSearching;
-      if (!_isSearching) {
-        _searchController.clear();
-        _searchQuery = '';
-      }
-    });
+    _showTikTokSearchOverlay();
+  }
+
+  void _showTikTokSearchOverlay() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: WadiqColors.obsidianBlack,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final trendingTags = [
+              "#اكسبلور",
+              "#ودق_التعليمية",
+              "#برمجة_فلاتر",
+              "#ذكاء_اصطناعي",
+              "#فيزياء_كمية",
+              "#نصائح_جامعية",
+              "#أمن_سيبراني",
+            ];
+
+            final query = _searchQuery.toLowerCase().trim();
+            final results = query.isEmpty
+                ? <ReelModel>[]
+                : _reels.where((r) {
+                    final caption = (r.caption ?? '').toLowerCase();
+                    final creator = r.creatorName.toLowerCase();
+                    final username = r.creatorUsername.toLowerCase();
+                    return caption.contains(query) || creator.contains(query) || username.contains(query);
+                  }).toList();
+
+            return Container(
+              height: MediaQuery.of(context).size.height * 0.88,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  // Search TextField (TikTok style)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: WadiqColors.elevatedSurface,
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: WadiqColors.surfaceBorder),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.search_rounded, color: Colors.white60, size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: _searchController,
+                                  autofocus: true,
+                                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                                  decoration: const InputDecoration(
+                                    hintText: "ابحث عن فيديوهات، وسوم، صناع محتوى...",
+                                    hintStyle: TextStyle(color: Colors.white38, fontSize: 13),
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                  ),
+                                  onChanged: (val) {
+                                    setModalState(() => _searchQuery = val);
+                                    setState(() => _searchQuery = val);
+                                  },
+                                ),
+                              ),
+                              if (_searchController.text.isNotEmpty)
+                                GestureDetector(
+                                  onTap: () {
+                                    _searchController.clear();
+                                    setModalState(() => _searchQuery = '');
+                                    setState(() => _searchQuery = '');
+                                  },
+                                  child: const Icon(Icons.cancel, color: Colors.white54, size: 18),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text("إلغاء", style: TextStyle(color: WadiqColors.primaryAmber, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+
+                  if (query.isEmpty) ...[
+                    // Trending hashtags section
+                    Text("الوسوم الأكثر تداولاً 🔥", style: WadiqTypography.titleMedium.copyWith(color: Colors.white, fontSize: 15)),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: trendingTags.map((tag) {
+                        return ActionChip(
+                          backgroundColor: WadiqColors.cardSurface,
+                          side: const BorderSide(color: WadiqColors.surfaceBorder),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          label: Text(tag, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                          onPressed: () {
+                            _searchController.text = tag;
+                            setModalState(() => _searchQuery = tag);
+                            setState(() => _searchQuery = tag);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 24),
+                    Text("مقترحة لك 🎬", style: WadiqTypography.titleMedium.copyWith(color: Colors.white, fontSize: 15)),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: _reels.take(6).length,
+                        separatorBuilder: (_, __) => const Divider(color: WadiqColors.surfaceBorder, height: 16),
+                        itemBuilder: (context, idx) {
+                          final r = _reels[idx];
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Container(
+                              width: 44,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: WadiqColors.cardSurface,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(Icons.play_circle_fill, color: WadiqColors.primaryAmber, size: 24),
+                            ),
+                            title: Text(
+                              r.caption ?? r.soundTitle,
+                              style: const TextStyle(color: Colors.white, fontSize: 13),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text("@${r.creatorUsername} • ${r.likesCount} إعجاب", style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              final foundIdx = _displayedReels.indexWhere((item) => item.id == r.id);
+                              if (foundIdx != -1) {
+                                _pageController.jumpToPage(foundIdx);
+                              }
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ] else ...[
+                    Text("نتائج البحث (${results.length})", style: WadiqTypography.caption.copyWith(color: Colors.white70)),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: results.isEmpty
+                          ? Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.search_off_rounded, size: 48, color: Colors.white30),
+                                  const SizedBox(height: 12),
+                                  Text("لا توجد نتائج مطابقة لـ '$query'", style: const TextStyle(color: Colors.white54)),
+                                ],
+                              ),
+                            )
+                          : ListView.separated(
+                              itemCount: results.length,
+                              separatorBuilder: (_, __) => const Divider(color: WadiqColors.surfaceBorder, height: 16),
+                              itemBuilder: (context, idx) {
+                                final r = results[idx];
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Container(
+                                    width: 44,
+                                    height: 56,
+                                    decoration: BoxDecoration(
+                                      color: WadiqColors.cardSurface,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Icon(Icons.play_arrow_rounded, color: WadiqColors.primaryAmber, size: 28),
+                                  ),
+                                  title: Text(
+                                    r.caption ?? r.soundTitle,
+                                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text("@${r.creatorUsername}", style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    final foundIdx = _displayedReels.indexWhere((item) => item.id == r.id);
+                                    if (foundIdx != -1) {
+                                      _pageController.jumpToPage(foundIdx);
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   // --- 3. SAVE TO PLATFORM & COLLECTIONS ---
@@ -532,6 +806,16 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                 // SECTION 3: إبلاغ + غير مهتم + إضافة لقصة
                 Text("إجراءات سريعة ⚙️", style: WadiqTypography.caption.copyWith(color: WadiqColors.primaryAmber, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.bookmark_add_rounded, color: WadiqColors.primaryAmber),
+                  title: const Text("حفظ في المحفوظات", style: TextStyle(color: Colors.white, fontSize: 13)),
+                  subtitle: const Text("احفظ المقطع للرجوع إليه في قسم المحفوظات", style: TextStyle(color: Colors.white38, fontSize: 11)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _saveReel(reel);
+                  },
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.auto_stories_rounded, color: WadiqColors.primaryAmber),
@@ -1242,7 +1526,7 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => CreateReelScreen(initialSoundTitle: reel.soundTitle),
+                              builder: (_) => const TikTokCameraScreen(isStoryMode: false),
                             ),
                           );
                         },
@@ -1286,83 +1570,87 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
 
     final displayed = _displayedReels;
 
-    if (displayed.isEmpty) {
-      return Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          title: _isSearching
-              ? TextField(
-                  controller: _searchController,
-                  autofocus: true,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    hintText: "ابحث عن ريلز...",
-                    hintStyle: TextStyle(color: Colors.white54),
-                    border: InputBorder.none,
-                  ),
-                  onChanged: (val) => setState(() => _searchQuery = val),
-                )
-              : const Text("ريلز", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          actions: [
-            IconButton(
-              icon: Icon(_isSearching ? Icons.close_rounded : Icons.search_rounded, color: Colors.white),
-              onPressed: _toggleSearch,
-            ),
-          ],
-        ),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.video_library_outlined, size: 56, color: Colors.white38),
-              const SizedBox(height: 12),
-              Text(
-                _searchQuery.isNotEmpty ? "لا توجد نتائج بحث مطابقة لـ '$_searchQuery'" : "لا توجد مقاطع ريلز معروضة حالياً.",
-                style: const TextStyle(color: Colors.white70),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: WadiqColors.primaryAmber,
-                  foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                icon: const Icon(Icons.add),
-                label: const Text("أنشئ أول ريلز", style: TextStyle(fontWeight: FontWeight.bold)),
-                onPressed: () {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const CreateReelScreen())).then((_) => _loadReels());
-                },
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          // 1. REELS PAGE VIEW
-          PageView.builder(
-            controller: _pageController,
-            scrollDirection: Axis.vertical,
-            itemCount: displayed.length,
-            onPageChanged: (idx) {
-              setState(() {
-                _currentIndex = idx;
-                _isPlaying = true;
-                _videoPosition = Duration.zero;
-              });
-              ReelService.instance.incrementViews(displayed[idx]);
-            },
-            itemBuilder: (context, index) {
-              final reel = displayed[index];
-              return _buildReelItem(reel, index);
-            },
-          ),
+          // 1. REELS PAGE VIEW OR EMPTY STATE
+          if (displayed.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.video_library_outlined, size: 64, color: Colors.white38),
+                    const SizedBox(height: 16),
+                    Text(
+                      _selectedFilterIndex == 1
+                          ? "لم تنشر الحسابات التي تتابعها أي ريلز بعد 🎬"
+                          : (_searchQuery.isNotEmpty
+                              ? "لا توجد نتائج بحث مطابقة لـ '$_searchQuery'"
+                              : "لا توجد مقاطع ريلز معروضة حالياً."),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70, fontSize: 15),
+                    ),
+                    const SizedBox(height: 20),
+                    if (_selectedFilterIndex == 1)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: WadiqColors.primaryAmber,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        icon: const Icon(Icons.explore_rounded),
+                        label: const Text("العودة إلى الريلز العامة 🎬", style: TextStyle(fontWeight: FontWeight.bold)),
+                        onPressed: () {
+                          setState(() {
+                            _selectedFilterIndex = 0;
+                            _searchQuery = '';
+                          });
+                        },
+                      )
+                    else
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: WadiqColors.primaryAmber,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        icon: const Icon(Icons.video_call_rounded),
+                        label: const Text("أنشئ أول ريلز", style: TextStyle(fontWeight: FontWeight.bold)),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
+                          ).then((_) => _loadReels());
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            )
+          else
+            PageView.builder(
+              controller: _pageController,
+              scrollDirection: Axis.vertical,
+              itemCount: displayed.length,
+              onPageChanged: (idx) {
+                setState(() {
+                  _currentIndex = idx;
+                  _isPlaying = true;
+                  _videoPosition = Duration.zero;
+                });
+                ReelService.instance.incrementViews(displayed[idx]);
+                _preloadUpcomingVideos(idx, displayed);
+              },
+              itemBuilder: (context, index) {
+                final reel = displayed[index];
+                return _buildReelItem(reel, index);
+              },
+            ),
 
           // 2. TOP FLOATING APP BAR (Search + Filters + Camera)
           Positioned(
@@ -1376,72 +1664,49 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                   onTap: _toggleSearch,
                   child: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: _isSearching ? WadiqColors.primaryAmber : Colors.black45,
+                    decoration: const BoxDecoration(
+                      color: Colors.black45,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      _isSearching ? Icons.close_rounded : Icons.search_rounded,
-                      color: _isSearching ? Colors.black : Colors.white,
+                    child: const Icon(
+                      Icons.search_rounded,
+                      color: Colors.white,
                       size: 20,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
 
-                // If searching, show search input; else show Filters
-                if (_isSearching)
-                  Expanded(
+                Expanded(
+                  child: Center(
                     child: Container(
-                      height: 38,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
                       decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: WadiqColors.primaryAmber, width: 1),
+                        color: Colors.black45,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: Colors.white12),
                       ),
-                      child: TextField(
-                        controller: _searchController,
-                        autofocus: true,
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
-                        decoration: const InputDecoration(
-                          hintText: "ابحث عن مقاطع، حسابات، أصوات...",
-                          hintStyle: TextStyle(color: Colors.white54, fontSize: 12),
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.only(bottom: 10),
-                        ),
-                        onChanged: (val) => setState(() => _searchQuery = val),
-                      ),
-                    ),
-                  )
-                else
-                  Expanded(
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.black45,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: Colors.white12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildFilterPill("العام", 0),
-                            const SizedBox(width: 4),
-                            _buildFilterPill("أتابعهم", 1),
-                          ],
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildFilterPill("العام", 0),
+                          const SizedBox(width: 4),
+                          _buildFilterPill("أتابعهم", 1),
+                        ],
                       ),
                     ),
                   ),
+                ),
 
                 const SizedBox(width: 8),
 
                 // Create Reel button
                 GestureDetector(
                   onTap: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const CreateReelScreen())).then((_) => _loadReels());
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
+                    ).then((_) => _loadReels());
                   },
                   child: Container(
                     padding: const EdgeInsets.all(8),
@@ -1502,19 +1767,47 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
 
     return GestureDetector(
       onTap: _togglePlayPause,
+      onDoubleTapDown: (details) => _handleDoubleTapLike(reel, details.localPosition),
+      onDoubleTap: () {},
       onLongPress: () => _showLongPressMenu(reel),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Real Video Player (Requirement 6 & 10)
+          // Real Video Player with Preloading
           ReelVideoPlayerWidget(
             videoUrl: reel.videoUrl,
+            preloadedController: _preloadedControllers[reel.id],
             isPlaying: _isPlaying && isCurrent && widget.isActive,
             isActive: widget.isActive && isCurrent,
             playbackSpeed: reel.playbackSpeed,
             isLandscape: _isLandscapeFullscreen,
             onControllerReady: isCurrent ? _onControllerReady : null,
           ),
+
+          // Double Tap Pop Heart Animation (TikTok style)
+          if (_showHeartAnimation && isCurrent)
+            Positioned(
+              left: _heartPosition.dx - 45,
+              top: _heartPosition.dy - 45,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: const Duration(milliseconds: 600),
+                curve: Curves.elasticOut,
+                builder: (context, scale, child) {
+                  return Transform.scale(
+                    scale: scale,
+                    child: const Icon(
+                      Icons.favorite_rounded,
+                      color: Color(0xFFFF2B54),
+                      size: 90,
+                      shadows: [
+                        BoxShadow(color: Colors.black45, blurRadius: 16, spreadRadius: 4),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
 
           // Gradient Overlay
           Positioned.fill(

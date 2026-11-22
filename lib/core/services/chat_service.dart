@@ -36,9 +36,43 @@ class MessageModel {
     this.reactions = const [],
     required this.isMe,
     required this.time,
-    this.status = MessageStatus.read,
+    this.status = MessageStatus.sent,
     required this.createdAt,
   });
+
+  MessageModel copyWith({
+    String? id,
+    String? conversationId,
+    String? senderUsername,
+    String? recipientUsername,
+    String? content,
+    bool? isVoice,
+    String? voiceDuration,
+    String? mediaUrl,
+    String? mediaType,
+    List<String>? reactions,
+    bool? isMe,
+    String? time,
+    MessageStatus? status,
+    DateTime? createdAt,
+  }) {
+    return MessageModel(
+      id: id ?? this.id,
+      conversationId: conversationId ?? this.conversationId,
+      senderUsername: senderUsername ?? this.senderUsername,
+      recipientUsername: recipientUsername ?? this.recipientUsername,
+      content: content ?? this.content,
+      isVoice: isVoice ?? this.isVoice,
+      voiceDuration: voiceDuration ?? this.voiceDuration,
+      mediaUrl: mediaUrl ?? this.mediaUrl,
+      mediaType: mediaType ?? this.mediaType,
+      reactions: reactions ?? this.reactions,
+      isMe: isMe ?? this.isMe,
+      time: time ?? this.time,
+      status: status ?? this.status,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
 
   factory MessageModel.fromMap(Map<String, dynamic> map, String currentUsername) {
     final sender = (map['sender_username'] ?? map['sender_id'] ?? '').toString();
@@ -382,7 +416,7 @@ class ChatService {
       mediaType: mediaType,
       isMe: true,
       time: timeStr,
-      status: MessageStatus.read, // Delivered & Read
+      status: MessageStatus.sent, // Sent (Single check ✓)
       createdAt: now,
     );
 
@@ -461,7 +495,7 @@ class ChatService {
       mediaUrl: 'voice_placeholder',
       isMe: true,
       time: timeStr,
-      status: MessageStatus.read,
+      status: MessageStatus.sent, // Sent (Single check ✓)
       createdAt: now,
     );
 

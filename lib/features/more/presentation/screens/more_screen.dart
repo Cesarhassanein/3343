@@ -11,6 +11,7 @@ import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
 import '../../../../core/services/update_service.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
+import 'all_screens_catalog_screen.dart';
 
 class MoreScreen extends StatefulWidget {
   const MoreScreen({super.key});
@@ -184,6 +185,72 @@ class _MoreScreenState extends State<MoreScreen> {
                     child: _buildStatCard('المحفوظات', '$_savedCount', Icons.bookmark_outline_rounded),
                   ),
                 ],
+              ),
+
+              const SizedBox(height: 16),
+
+              // Screens Catalog Banner
+              InkWell(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AllScreensCatalogScreen()),
+                  );
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF2B210E), Color(0xFF141920)],
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: WadiqColors.primaryAmber.withValues(alpha: 0.6), width: 1.2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: WadiqColors.primaryAmber.withValues(alpha: 0.15),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: WadiqColors.primaryAmber.withValues(alpha: 0.2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.dashboard_customize_rounded, color: WadiqColors.primaryAmber, size: 24),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'معرض جميع شاشات التطبيق (38 صفحة)',
+                              style: WadiqTypography.titleMedium.copyWith(
+                                color: WadiqColors.primaryAmber,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'استعرض والتقط صور لكافة واجهات وأقسام المنصة',
+                              style: WadiqTypography.caption.copyWith(color: WadiqColors.textSecondary, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios_rounded, size: 16, color: WadiqColors.primaryAmber),
+                    ],
+                  ),
+                ),
               ),
 
               const SizedBox(height: 24),

@@ -5,9 +5,9 @@ import '../../../feed/presentation/screens/feed_screen.dart';
 import '../../../reels/presentation/screens/reels_screen.dart';
 import '../../../chat/presentation/screens/chat_list_screen.dart';
 import '../../../more/presentation/screens/more_screen.dart';
-import '../../../creation/presentation/screens/create_post_screen.dart';
-import '../../../creation/presentation/screens/create_reel_screen.dart';
-import '../../../creation/presentation/screens/create_group_channel_screen.dart';
+import '../../../creation/presentation/screens/facebook_post_composer_screen.dart';
+import '../../../creation/presentation/screens/tiktok_camera_screen.dart';
+import '../../../creation/presentation/widgets/creation_permission_sheet.dart';
 import '../../../../core/services/update_service.dart';
 
 class MainShellScreen extends StatefulWidget {
@@ -34,31 +34,32 @@ class _MainShellScreenState extends State<MainShellScreen> {
     });
   }
 
+  void _onTriggerCreate() {
+    CreationPermissionsSheet.showIfNeeded(
+      context,
+      onProceed: _openCreateSheet,
+    );
+  }
+
   void _openCreateSheet() {
     CreateModalSheet.show(
       context,
-      onPostTap: () {
+      onStoryTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+          MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: true)),
         );
       },
       onReelTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const CreateReelScreen()),
+          MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
         );
       },
-      onChannelTap: () {
+      onPostTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const CreateGroupOrChannelScreen(isChannel: true)),
-        );
-      },
-      onGroupTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const CreateGroupOrChannelScreen(isChannel: false)),
+          MaterialPageRoute(builder: (_) => const FacebookPostComposerScreen()),
         );
       },
     );
@@ -79,7 +80,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       bottomNavigationBar: WadiqBottomNavBar(
         currentIndex: _currentTabIndex,
         onTabSelected: _onTabSelected,
-        onCreatePressed: _openCreateSheet,
+        onCreatePressed: _onTriggerCreate,
       ),
     );
   }

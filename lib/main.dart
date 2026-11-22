@@ -9,6 +9,7 @@ import 'core/services/reels_settings_service.dart';
 import 'core/utils/picker_initializer.dart';
 import 'features/shell/presentation/screens/main_shell_screen.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
+import 'features/more/presentation/screens/all_screens_catalog_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,11 +41,23 @@ class WadiqApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: StreamBuilder(
-        stream: SupabaseConfig.client?.auth.onAuthStateChange,
-        builder: (context, _) => AuthService.instance.isAuthenticated
-            ? const MainShellScreen()
-            : const LoginScreen(),
+      home: Builder(
+        builder: (context) {
+          final uri = Uri.base;
+          final screenId = uri.queryParameters['screen'];
+          if (screenId != null && screenId.isNotEmpty) {
+            final customScreen = AllScreensCatalogScreen.getScreenById(screenId);
+            if (customScreen != null) {
+              return customScreen;
+            }
+          }
+          return StreamBuilder(
+            stream: SupabaseConfig.client?.auth.onAuthStateChange,
+            builder: (context, _) => AuthService.instance.isAuthenticated
+                ? const MainShellScreen()
+                : const LoginScreen(),
+          );
+        },
       ),
     );
   }

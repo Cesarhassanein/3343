@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
-import '../../../../core/widgets/wadiq_button.dart';
 import '../../../../core/services/auth_service.dart';
 import 'ai_tutor_screen.dart';
 import 'course_detail_screen.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
+import '../../../auth/presentation/screens/register_screen.dart';
 
 class AcademicCourse {
   final String title;
@@ -26,16 +26,19 @@ class AcademicCourse {
 }
 
 class StudyScreen extends StatefulWidget {
-  const StudyScreen({super.key});
+  final bool? initialDarkMode;
+  const StudyScreen({super.key, this.initialDarkMode});
 
   @override
   State<StudyScreen> createState() => _StudyScreenState();
 }
 
 class _StudyScreenState extends State<StudyScreen> {
-  final List<AcademicCourse> _allCourses = const [
+  late bool _isDarkMode;
+
+  final List<AcademicCourse> _courses = const [
     AcademicCourse(
-      title: "الرياضيات المتقدمة والتفاضل والتكامل الأكاديمي",
+      title: "الرياضيات المتقدمة والتفاضل والتكامل ا...",
       instructor: "أ.د. هيثم السعدي",
       progress: 0.65,
       lessonsCount: 18,
@@ -51,7 +54,7 @@ class _StudyScreenState extends State<StudyScreen> {
       faculty: "قسم العلوم الأساسية",
     ),
     AcademicCourse(
-      title: "أصول البحث العلمي ومناهج التحليل الأكاديمي",
+      title: "أصول البحث العلمي ومناهج التحليل الأكاد...",
       instructor: "د. سناء البغدادي",
       progress: 0.85,
       lessonsCount: 12,
@@ -74,21 +77,69 @@ class _StudyScreenState extends State<StudyScreen> {
       icon: Icons.biotech_outlined,
       faculty: "كلية العلوم الصرفة",
     ),
-    AcademicCourse(
-      title: "المنطق واللغة العربية للجامعات الأكاديمية",
-      instructor: "د. طه الشمري",
-      progress: 0.90,
-      lessonsCount: 14,
-      icon: Icons.auto_stories_outlined,
-      faculty: "قسم المتطلبات العامة",
-    ),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    final uri = Uri.base;
+    if (uri.queryParameters.containsKey('theme')) {
+      _isDarkMode = uri.queryParameters['theme'] != 'light';
+    } else {
+      _isDarkMode = widget.initialDarkMode ?? AuthSessionTheme.isDarkMode;
+    }
+  }
+
+  void _toggleTheme() {
+    setState(() {
+      _isDarkMode = !_isDarkMode;
+      AuthSessionTheme.isDarkMode = _isDarkMode;
+    });
+  }
+
+  void _openSettings() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SettingsScreen(initialDarkMode: _isDarkMode),
+      ),
+    );
+    setState(() {
+      _isDarkMode = AuthSessionTheme.isDarkMode;
+    });
+  }
+
+  void _openAiTutor() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const AiTutorScreen()),
+    );
+  }
+
+  void _openCourseDetail(AcademicCourse course) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CourseDetailScreen(
+          title: course.title,
+          instructor: course.instructor,
+          progress: course.progress,
+          lessonsCount: course.lessonsCount,
+          icon: course.icon,
+        ),
+      ),
+    );
+  }
+
   void _showAllCoursesModal() {
+    final isDark = _isDarkMode;
+    final bgColor = isDark ? const Color(0xFF081016) : Colors.white;
+    final textColor = isDark ? Colors.white : const Color(0xFF1C2A20);
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: WadiqColors.obsidianBlack,
+      backgroundColor: bgColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -109,7 +160,7 @@ class _StudyScreenState extends State<StudyScreen> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: WadiqColors.surfaceBorder,
+                        color: const Color(0xFF759D80).withOpacity(0.4),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -119,36 +170,29 @@ class _StudyScreenState extends State<StudyScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        "كافة المقررات الأكاديمية الجامعية",
-                        style: WadiqTypography.titleLarge.copyWith(fontSize: 18),
+                        "كافة المقررات الأكاديمية",
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: 'Cairo',
+                        ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close, color: WadiqColors.textMuted),
+                        icon: Icon(Icons.close, color: textColor.withOpacity(0.7)),
                         onPressed: () => Navigator.pop(ctx),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    "المقررات الدراسية المعتمدة للفصل الدراسي الأكاديمي",
-                    style: WadiqTypography.caption,
-                  ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Expanded(
                     child: ListView.separated(
                       controller: scrollController,
-                      itemCount: _allCourses.length,
-                      separatorBuilder: (_, index) => const SizedBox(height: 12),
+                      itemCount: _courses.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (context, idx) {
-                        final c = _allCourses[idx];
-                        return _buildCourseCard(
-                          context: context,
-                          title: c.title,
-                          instructor: '${c.instructor} • ${c.faculty}',
-                          progress: c.progress,
-                          lessonsCount: c.lessonsCount,
-                          icon: c.icon,
-                        );
+                        final c = _courses[idx];
+                        return _buildCourseCard(c, isDark);
                       },
                     ),
                   ),
@@ -163,341 +207,476 @@ class _StudyScreenState extends State<StudyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = _isDarkMode;
+    final bgColor = isDark ? const Color(0xFF081016) : Colors.white;
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF1C2A20);
+    final sageColor = const Color(0xFF759D80);
+    final sageMuted = isDark ? const Color(0xFF8EA996) : const Color(0xFF4A6253);
+    final borderColor = isDark ? const Color(0xFF334D40) : const Color(0xFFA5C4AF);
+    final dividerColor = isDark ? const Color(0xFF16252C) : const Color(0xFFE5EDE7);
+
     final user = AuthService.instance.currentUser;
-    final initial = user.fullName.isNotEmpty ? user.fullName.substring(0, 1) : 'ط';
+    final displayName = user.fullName.isNotEmpty ? user.fullName : "طالب جامعي";
+    final usernameText = user.username.isNotEmpty ? user.username : "wadiq_user";
+    final roleText = user.role.isNotEmpty ? user.role : "طالب";
+    final bioText = user.bio != null && user.bio!.isNotEmpty
+        ? user.bio!
+        : "طالب مسجل في منصة ودق الأكاديمية 🎓";
+    final avatarChar = displayName.isNotEmpty ? displayName.substring(0, 1) : "ط";
 
     return Scaffold(
-      backgroundColor: WadiqColors.obsidianBlack,
-      appBar: AppBar(
-        title: Text(
-          "الملف الشخصي والدراسة",
-          style: WadiqTypography.displayMedium.copyWith(fontSize: 22),
-        ),
-        actions: [
-          IconButton(
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const SettingsScreen()),
-              );
-              setState(() {});
-            },
-            icon: const Icon(Icons.settings_outlined, size: 22),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: RefreshIndicator(
-        color: WadiqColors.primaryAmber,
-        onRefresh: () async {
-          setState(() {});
-        },
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // User Profile Header Card with Real User Data
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: WadiqColors.cardSurface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: WadiqColors.surfaceBorder, width: 0.9),
-                  gradient: WadiqColors.cardGlowGradient,
-                ),
-                child: Column(
+      backgroundColor: bgColor,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // 1. Top Header Bar (Settings Gear on Left, Title on Right)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 64,
-                          height: 64,
-                          decoration: const BoxDecoration(
-                            gradient: WadiqColors.amberGradient,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: WadiqColors.amberGlow,
-                                blurRadius: 12,
-                                offset: Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Center(
-                            child: Text(
-                              initial,
-                              style: const TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.fullName,
-                                style: WadiqTypography.titleLarge.copyWith(fontSize: 18),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                "@${user.username} • ${user.role}",
-                                style: WadiqTypography.caption.copyWith(color: WadiqColors.primaryAmber),
-                              ),
-                              if (user.bio != null && user.bio!.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  user.bio!,
-                                  style: WadiqTypography.caption.copyWith(fontSize: 12),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
+                    // Settings Gear Button
+                    IconButton(
+                      icon: Icon(
+                        Icons.settings_outlined,
+                        color: sageColor,
+                        size: 24,
+                      ),
+                      onPressed: _openSettings,
                     ),
-                    const SizedBox(height: 18),
-                    // Counters
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _buildProfileCounter("منشورات", "${user.postsCount}"),
-                        Container(width: 1, height: 26, color: WadiqColors.divider),
-                        _buildProfileCounter("متابعون", "${user.followersCount}"),
-                        Container(width: 1, height: 26, color: WadiqColors.divider),
-                        _buildProfileCounter("إعجابات", "${user.likesCount}"),
-                      ],
+
+                    // Title
+                    GestureDetector(
+                      onTap: _toggleTheme,
+                      child: Text(
+                        "الملف الشخصي والدراسة",
+                        style: TextStyle(
+                          color: primaryTextColor,
+                          fontSize: 19,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+            ),
 
-              // Wadiq AI Assistant Hero Card
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: const LinearGradient(
-                    colors: [
-                      Color(0xFF2E170E),
-                      Color(0xFF1E1410),
-                    ],
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                  ),
-                  border: Border.all(color: WadiqColors.primaryAmber.withValues(alpha: 0.3)),
-                ),
-                child: Row(
+            // Main Content Scrollable
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: Column(
                   children: [
+                    // 2. User Profile Card
                     Container(
-                      width: 50,
-                      height: 50,
+                      width: double.infinity,
                       decoration: BoxDecoration(
-                        gradient: WadiqColors.amberGradient,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: borderColor, width: 1.4),
                       ),
-                      child: const Icon(
-                        Icons.auto_awesome,
-                        color: Colors.white,
-                        size: 26,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
+                      padding: const EdgeInsets.all(16),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            "مساعد ودق الذكي (AI)",
-                            style: WadiqTypography.titleMedium.copyWith(color: Colors.white),
+                          // Top info: Avatar on right, Details on left
+                          Row(
+                            textDirection: TextDirection.rtl,
+                            children: [
+                              // Avatar Circle: Solid sage green in light mode, dark with sage border in dark mode
+                              Container(
+                                width: 68,
+                                height: 68,
+                                decoration: BoxDecoration(
+                                  color: isDark ? Colors.transparent : sageColor,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: sageColor, width: 2.0),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    avatarChar,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.bold,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+
+                              // Name, Handle, Bio
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      displayName,
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: primaryTextColor,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.end,
+                                        children: [
+                                          Text(
+                                            "• $roleText",
+                                            style: TextStyle(
+                                              color: sageMuted,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              fontFamily: 'Cairo',
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            "@$usernameText",
+                                            style: TextStyle(
+                                              color: sageMuted,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              fontFamily: 'Cairo',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      bioText,
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: sageMuted,
+                                        fontSize: 12,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            "اسأل عن أي مسألة أو لخص محاضراتك فوراً",
-                            style: WadiqTypography.caption.copyWith(color: Colors.white70),
+
+                          const SizedBox(height: 16),
+
+                          // Counters Row (منشورات | متابعون | إعجابات)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            textDirection: TextDirection.rtl,
+                            children: [
+                              _buildStatItem("منشورات", "${user.postsCount}", primaryTextColor, sageMuted),
+                              Container(width: 1, height: 26, color: dividerColor),
+                              _buildStatItem("متابعون", "${user.followersCount}", primaryTextColor, sageMuted),
+                              Container(width: 1, height: 26, color: dividerColor),
+                              _buildStatItem("إعجابات", "${user.likesCount}", primaryTextColor, sageMuted),
+                            ],
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    WadiqButton(
-                      text: "ابدأ الآن",
-                      height: 36,
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const AiTutorScreen()),
-                        );
-                      },
+
+                    const SizedBox(height: 14),
+
+                    // 3. Wadiq AI Assistant Hero Card (مساعد ودق الذكي)
+                    Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: borderColor, width: 1.4),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      child: Row(
+                        textDirection: TextDirection.rtl,
+                        children: [
+                          // Sparkles Icon Container (Solid sage green in Dark mode, Light sage tint in Light mode)
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF678D72) : const Color(0xFFE2EDE4),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: isDark ? const Color(0xFF759D80) : const Color(0xFFBCD4C3),
+                                width: 1.2,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.auto_awesome_rounded,
+                              color: isDark ? Colors.white : sageColor,
+                              size: 24,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+
+                          // Texts
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  "مساعد ودق الذكي (AI)",
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    color: primaryTextColor,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    fontFamily: 'Cairo',
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  "اسأل عن أي مسألة أو لخص محاضراتك فوراً",
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    color: sageMuted,
+                                    fontSize: 11,
+                                    fontFamily: 'Cairo',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+
+                          // "ابدأ الآن" Button
+                          GestureDetector(
+                            onTap: _openAiTutor,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: sageColor,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                "ابدأ الآن",
+                                style: TextStyle(
+                                  color: isDark ? const Color(0xFF101C18) : Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+
+                    const SizedBox(height: 18),
+
+                    // 4. Section Header: مقرراتي الدراسية + عرض الكل
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        Text(
+                          "مقرراتي الدراسية",
+                          style: TextStyle(
+                            color: primaryTextColor,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: _showAllCoursesModal,
+                          child: Row(
+                            children: [
+                              Icon(Icons.chevron_left_rounded, color: sageMuted, size: 20),
+                              Text(
+                                "عرض الكل",
+                                style: TextStyle(
+                                  color: sageMuted,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // 5. Course Cards (Top 3 Courses)
+                    ..._courses.take(3).map((course) => Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _buildCourseCard(course, isDark),
+                        )),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-
-              // Section: My Courses / Study Modules
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    "مقرراتي الدراسية",
-                    style: WadiqTypography.titleLarge,
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.arrow_back_ios_new, size: 13, color: WadiqColors.primaryAmber),
-                    onPressed: _showAllCoursesModal,
-                    label: Text(
-                      "عرض الكل",
-                      style: WadiqTypography.badge.copyWith(color: WadiqColors.primaryAmber),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-
-              // University Academic Course Cards
-              ..._allCourses.take(3).map((c) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _buildCourseCard(
-                      context: context,
-                      title: c.title,
-                      instructor: c.instructor,
-                      progress: c.progress,
-                      lessonsCount: c.lessonsCount,
-                      icon: c.icon,
-                    ),
-                  )),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildProfileCounter(String label, String value) {
+  Widget _buildStatItem(String label, String value, Color textColor, Color labelColor) {
     return Column(
       children: [
         Text(
           value,
-          style: WadiqTypography.titleLarge.copyWith(
+          style: TextStyle(
+            color: textColor,
+            fontSize: 17,
             fontWeight: FontWeight.bold,
-            color: WadiqColors.textPrimary,
+            fontFamily: 'Cairo',
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
-          style: WadiqTypography.caption,
+          style: TextStyle(
+            color: labelColor,
+            fontSize: 12,
+            fontFamily: 'Cairo',
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildCourseCard({
-    required BuildContext context,
-    required String title,
-    required String instructor,
-    required double progress,
-    required int lessonsCount,
-    required IconData icon,
-  }) {
-    return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => CourseDetailScreen(
-              title: title,
-              instructor: instructor,
-              progress: progress,
-              lessonsCount: lessonsCount,
-              icon: icon,
-            ),
-          ),
-        );
-      },
-      borderRadius: BorderRadius.circular(16),
+  Widget _buildCourseCard(AcademicCourse course, bool isDark) {
+    final primaryTextColor = isDark ? Colors.white : const Color(0xFF1C2A20);
+    final sageColor = const Color(0xFF759D80);
+    final sageMuted = isDark ? const Color(0xFF8EA996) : const Color(0xFF4A6253);
+    final borderColor = isDark ? const Color(0xFF334D40) : const Color(0xFFA5C4AF);
+    // Unfilled track: pure white in Dark mode (as seen in mockup), light gray in Light mode
+    final trackColor = isDark ? Colors.white : const Color(0xFFE5EDE7);
+
+    final percentInt = (course.progress * 100).toInt();
+
+    return GestureDetector(
+      onTap: () => _openCourseDetail(course),
       child: Container(
-        padding: const EdgeInsets.all(16),
+        width: double.infinity,
         decoration: BoxDecoration(
-          color: WadiqColors.cardSurface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: WadiqColors.surfaceBorder, width: 0.8),
+          border: Border.all(color: borderColor, width: 1.4),
         ),
-        child: Row(
+        padding: const EdgeInsets.all(14),
+        child: Column(
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: WadiqColors.elevatedSurface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: WadiqColors.primaryAmber.withValues(alpha: 0.2)),
-              ),
-              child: Icon(
-                icon,
-                color: WadiqColors.primaryAmber,
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: WadiqTypography.titleMedium.copyWith(fontSize: 14),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+            // Top Row: Chevron on Left, Details in Center, Icon Box on Right
+            Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                // Icon Box (Solid sage green in Dark mode, Light sage tint in Light mode)
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF678D72) : const Color(0xFFE2EDE4),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isDark ? const Color(0xFF759D80) : const Color(0xFFBCD4C3),
+                      width: 1.2,
+                    ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    instructor,
-                    style: WadiqTypography.caption.copyWith(fontSize: 12),
+                  child: Icon(
+                    course.icon,
+                    color: isDark ? Colors.white : sageColor,
+                    size: 22,
                   ),
-                  const SizedBox(height: 8),
-                  Row(
+                ),
+                const SizedBox(width: 12),
+
+                // Title & Instructor
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            backgroundColor: WadiqColors.surfaceBorder,
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              WadiqColors.primaryAmber,
-                            ),
-                            minHeight: 5,
-                          ),
+                      Text(
+                        course.title,
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: primaryTextColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: 'Cairo',
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(height: 2),
                       Text(
-                        "${(progress * 100).toInt()}%",
-                        style: WadiqTypography.caption.copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                        course.instructor,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: sageMuted,
+                          fontSize: 12,
+                          fontFamily: 'Cairo',
                         ),
                       ),
                     ],
                   ),
+                ),
+
+                // Chevron Arrow on Left
+                Icon(
+                  Icons.chevron_left_rounded,
+                  color: sageMuted,
+                  size: 22,
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            // Progress Bar Row: Percentage on Left, Bar starting from Left
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Row(
+                children: [
+                  // Percentage Text on Left
+                  Text(
+                    "$percentInt%",
+                    style: TextStyle(
+                      color: isDark ? Colors.white70 : const Color(0xFF1C2A20),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+
+                  // Progress Bar (Fill is sage green on the left, unfilled is white/light gray on the right)
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Container(
+                        height: 5,
+                        color: trackColor,
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: course.progress,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: sageColor,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(
-              Icons.chevron_left,
-              color: WadiqColors.textMuted,
             ),
           ],
         ),
