@@ -1,0 +1,48 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Fix latest source compile error
+        run: |
+          sed -i "s/comment\['avatarUrl'\]/c['avatarUrl']/g; s/comment\['author_avatar'\]/c['author_avatar']/g" \
+            lib/features/feed/presentation/screens/post_detail_screen.dart
+
+      - name: Set Android build tool versions
+        run: |
+          sed -i 's/gradle-[0-9.]*-all/gradle-9.5.0-all/' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's/com\.android\.application") version "[0-9.]*"/com.android.application") version "9.3.1"/' android/settings.gradle.kts
+          sed -i 's/org\.jetbrains\.kotlin\.android") version "[0-9.]*"/org.jetbrains.kotlin.android") version "2.4.20"/' android/settings.gradle.kts
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: wadiq-latest-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
