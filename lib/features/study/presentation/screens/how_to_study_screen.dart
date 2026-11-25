@@ -29,7 +29,12 @@ class _HowToStudyScreenState extends State<HowToStudyScreen> {
   @override
   void initState() {
     super.initState();
-    _isDarkMode = widget.initialDarkMode ?? true;
+    final uri = Uri.base;
+    if (uri.queryParameters.containsKey('theme')) {
+      _isDarkMode = uri.queryParameters['theme'] != 'light';
+    } else {
+      _isDarkMode = widget.initialDarkMode ?? AuthSessionTheme.isDarkMode;
+    }
     _currentStep = widget.initialStep;
     if (widget.initialAnswers != null) {
       _selectedAnswers.addAll(widget.initialAnswers!);
@@ -218,17 +223,6 @@ class _HowToStudyScreenState extends State<HowToStudyScreen> {
       ],
     },
   ];
-
-  @override
-  void initState() {
-    super.initState();
-    final uri = Uri.base;
-    if (uri.queryParameters.containsKey('theme')) {
-      _isDarkMode = uri.queryParameters['theme'] != 'light';
-    } else {
-      _isDarkMode = widget.initialDarkMode ?? AuthSessionTheme.isDarkMode;
-    }
-  }
 
   void _nextStep() {
     if (_currentStep == 0) {
