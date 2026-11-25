@@ -26,6 +26,8 @@ import '../../../study/presentation/screens/study_screen.dart';
 import '../../../study/presentation/screens/course_detail_screen.dart';
 import '../../../study/presentation/screens/lesson_player_screen.dart';
 import '../../../study/presentation/screens/ai_tutor_screen.dart';
+import '../../../study/presentation/screens/how_to_study_screen.dart';
+
 import '../../../search/presentation/screens/global_search_screen.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../profile/presentation/screens/user_profile_screen.dart';
@@ -316,6 +318,9 @@ class AllScreensCatalogScreen extends StatelessWidget {
           {'name': 'الملف الشخصي والدراسة (ليلي 🌙)', 'id': 'study_hub', 'builder': () => const StudyScreen(initialDarkMode: true)},
           {'name': 'الملف الشخصي والدراسة (نهاري ☀️)', 'id': 'study_hub_light', 'builder': () => const StudyScreen(initialDarkMode: false)},
           {'name': 'المعلم الذكي ودق AI', 'id': 'ai_tutor', 'builder': () => const AiTutorScreen()},
+          {'name': 'كيف تدرس؟ - تحديد أسلوب التعلم (ليلي 🌙)', 'id': 'how_to_study', 'builder': () => const HowToStudyScreen(initialDarkMode: true)},
+          {'name': 'كيف تدرس؟ - تحديد أسلوب التعلم (نهاري ☀️)', 'id': 'how_to_study_light', 'builder': () => const HowToStudyScreen(initialDarkMode: false)},
+
           {
             'name': 'تفاصيل المقرر الدراسي (ليلي 🌙)',
             'id': 'course_detail',

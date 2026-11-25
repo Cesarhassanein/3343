@@ -12,6 +12,8 @@ import '../../../settings/presentation/screens/settings_screen.dart';
 import '../../../../core/services/update_service.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
 import 'all_screens_catalog_screen.dart';
+import '../../../study/presentation/screens/how_to_study_screen.dart';
+
 
 class MoreScreen extends StatefulWidget {
   const MoreScreen({super.key});
@@ -38,7 +40,7 @@ class _MoreScreenState extends State<MoreScreen> {
     {
       'id': 'how_to_study',
       'title': 'كيف تدرس؟',
-      'badge': 'تحديد الأسلوب 🧠',
+      'badge': 'ابدأ الآن 🧠',
       'shortDesc': 'اختبار ذكي يحدد أسلوب دراستك الأنسب من بين 4 طرق',
       'fullDesc': 'لكل شخص طريقة مختلفة في استيعاب المعلومات. لذلك نعمل على إضافة اختبار يحدد أسلوب الدراسة الأنسب للطالب، من خلال أربع طرق دراسية مختلفة، ليحصل في النهاية على الطريقة التي تناسبه.',
       'icon': Icons.psychology_rounded,
@@ -821,7 +823,16 @@ class _MoreScreenState extends State<MoreScreen> {
   Widget _buildStudyFeatureCard(Map<String, dynamic> feat) {
     final color = feat['color'] as Color;
     return InkWell(
-      onTap: () => _showStudyFeaturePreviewSheet(feat),
+      onTap: () {
+        if (feat['id'] == 'how_to_study') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const HowToStudyScreen()),
+          );
+        } else {
+          _showStudyFeaturePreviewSheet(feat);
+        }
+      },
       borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.all(13),
