@@ -320,6 +320,47 @@ class AllScreensCatalogScreen extends StatelessWidget {
           {'name': 'المعلم الذكي ودق AI', 'id': 'ai_tutor', 'builder': () => const AiTutorScreen()},
           {'name': 'كيف تدرس؟ - تحديد أسلوب التعلم (ليلي 🌙)', 'id': 'how_to_study', 'builder': () => const HowToStudyScreen(initialDarkMode: true)},
           {'name': 'كيف تدرس؟ - تحديد أسلوب التعلم (نهاري ☀️)', 'id': 'how_to_study_light', 'builder': () => const HowToStudyScreen(initialDarkMode: false)},
+          {
+            'name': 'كيف تدرس؟ - الأسئلة التفاعلية (1/6)',
+            'id': 'how_to_study_questions',
+            'builder': () => const HowToStudyScreen(
+              initialDarkMode: true,
+              initialStep: 1,
+              initialAnswers: {0: LearningStyle.visual},
+            ),
+          },
+          {
+            'name': 'كيف تدرس؟ - النتيجة والنصائح الذكية (ليلي 🌙)',
+            'id': 'how_to_study_results',
+            'builder': () => const HowToStudyScreen(
+              initialDarkMode: true,
+              initialStep: 7,
+              initialAnswers: {
+                0: LearningStyle.visual,
+                1: LearningStyle.visual,
+                2: LearningStyle.visual,
+                3: LearningStyle.auditory,
+                4: LearningStyle.kinesthetic,
+                5: LearningStyle.visual,
+              },
+            ),
+          },
+          {
+            'name': 'كيف تدرس؟ - النتيجة والنصائح الذكية (نهاري ☀️)',
+            'id': 'how_to_study_results_light',
+            'builder': () => const HowToStudyScreen(
+              initialDarkMode: false,
+              initialStep: 7,
+              initialAnswers: {
+                0: LearningStyle.visual,
+                1: LearningStyle.visual,
+                2: LearningStyle.visual,
+                3: LearningStyle.auditory,
+                4: LearningStyle.kinesthetic,
+                5: LearningStyle.visual,
+              },
+            ),
+          },
 
           {
             'name': 'تفاصيل المقرر الدراسي (ليلي 🌙)',

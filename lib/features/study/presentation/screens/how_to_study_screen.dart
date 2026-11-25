@@ -7,8 +7,15 @@ enum LearningStyle { visual, auditory, readWrite, kinesthetic }
 
 class HowToStudyScreen extends StatefulWidget {
   final bool? initialDarkMode;
+  final int initialStep;
+  final Map<int, LearningStyle>? initialAnswers;
 
-  const HowToStudyScreen({super.key, this.initialDarkMode});
+  const HowToStudyScreen({
+    super.key,
+    this.initialDarkMode,
+    this.initialStep = 0,
+    this.initialAnswers,
+  });
 
   @override
   State<HowToStudyScreen> createState() => _HowToStudyScreenState();
@@ -16,8 +23,18 @@ class HowToStudyScreen extends StatefulWidget {
 
 class _HowToStudyScreenState extends State<HowToStudyScreen> {
   late bool _isDarkMode;
-  int _currentStep = 0; // 0 = Intro, 1..6 = Questions 1..6, 7 = Results
+  late int _currentStep;
   final Map<int, LearningStyle> _selectedAnswers = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _isDarkMode = widget.initialDarkMode ?? true;
+    _currentStep = widget.initialStep;
+    if (widget.initialAnswers != null) {
+      _selectedAnswers.addAll(widget.initialAnswers!);
+    }
+  }
 
   final List<Map<String, dynamic>> _questions = [
     {
