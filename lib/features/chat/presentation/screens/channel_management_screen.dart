@@ -99,7 +99,7 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
     _admins = [
       {
         'username': myUser,
-        'name': 'المالك (${AuthService.instance.currentUser.name})',
+        'name': 'المالك (${AuthService.instance.currentUser.fullName})',
         'isOwner': true,
         'perms': {
           'change_info': true,
