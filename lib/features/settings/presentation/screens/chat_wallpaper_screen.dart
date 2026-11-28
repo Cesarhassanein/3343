@@ -4,7 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_settings_service.dart';
-import '../../chat/presentation/widgets/chat_wallpapers.dart';
+import '../../../chat/presentation/widgets/chat_wallpapers.dart';
 
 class ChatWallpaperScreen extends StatefulWidget {
   const ChatWallpaperScreen({super.key});
@@ -124,29 +124,6 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-                      style: TextStyle(fontSize: _service.fontSize - 1, color: theme.senderTextColor),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            bottom: 8,
-            left: 12,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text("معاينة حية للمحادثة", style: TextStyle(color: Colors.white70, fontSize: 11)),
-            ),
-          ),
-        ],
       ),
     );
   }
