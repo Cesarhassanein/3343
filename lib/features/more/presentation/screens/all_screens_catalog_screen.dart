@@ -22,6 +22,7 @@ import '../../../chat/presentation/screens/chat_list_screen.dart';
 import '../../../chat/presentation/screens/chat_room_screen.dart';
 import '../../../chat/presentation/screens/call_screen.dart';
 import '../../../chat/presentation/screens/channel_info_screen.dart';
+import '../../../chat/presentation/screens/channel_management_screen.dart';
 import '../../../study/presentation/screens/study_screen.dart';
 import '../../../study/presentation/screens/course_detail_screen.dart';
 import '../../../study/presentation/screens/lesson_player_screen.dart';
@@ -309,6 +310,26 @@ class AllScreensCatalogScreen extends StatelessWidget {
               targetId: 'channel_sample_1',
               initialDarkMode: false,
             )
+          },
+          {
+            'name': 'إعدادات القناة - تعديل، مشرفين وصلاحيات (ليلي 🌙)',
+            'id': 'channel_management',
+            'builder': () => const ChannelManagementScreen(
+              conversationId: 'channel_sample_1',
+              title: 'قناة الذكاء الاصطناعي العامة',
+              description: 'قناة أكاديمية متخصصة في الذكاء الاصطناعي وخوارزميات التعلم الآلي',
+              isChannel: true,
+            ),
+          },
+          {
+            'name': 'إعدادات المجموعة - صلاحيات والوضع البطيء (ليلي 🌙)',
+            'id': 'group_management',
+            'builder': () => const ChannelManagementScreen(
+              conversationId: 'group_sample_1',
+              title: 'مجموعة نقاشات الطلاب والواجبات',
+              description: 'مجموعة دراسية للتعاون ومناقشة الحلول والتمارين الأكاديمية',
+              isChannel: false,
+            ),
           },
         ]
       },

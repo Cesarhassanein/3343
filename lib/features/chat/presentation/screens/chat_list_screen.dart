@@ -447,7 +447,7 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
       backgroundColor: WadiqColors.obsidianBlack,
       appBar: AppBar(
         title: Text(
-          "المراسلات والقنوات",
+          "المراسلات",
           style: WadiqTypography.displayMedium.copyWith(fontSize: 22),
         ),
         actions: [

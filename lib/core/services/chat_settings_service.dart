@@ -88,7 +88,7 @@ class ChatSettingsService extends ChangeNotifier {
   // --- 6. Chat Folders ---
   List<ChatFolderModel> _folders = [
     ChatFolderModel(id: 'all', name: 'الكل', includedChatIds: []),
-    ChatFolderModel(id: 'academic', name: 'قنوات ودق', includedChatIds: []),
+    ChatFolderModel(id: 'academic', name: 'القنوات', includedChatIds: []),
     ChatFolderModel(id: 'groups', name: 'المجموعات', includedChatIds: []),
     ChatFolderModel(id: 'direct', name: 'محادثات خاصة', includedChatIds: []),
   ];
@@ -166,40 +166,67 @@ class ChatSettingsService extends ChangeNotifier {
 
   static const List<Map<String, String>> presetWallpapers = [
     {
-      'id': 'preset_obsidian',
-      'title': 'الظلام الماسي',
+      'id': 'tg_doodle_obsidian',
+      'title': 'الظلام الماسي (دبابيس ورسومات)',
       'colors': '0xFF0D0E11,0xFF14171E',
-      'desc': 'تدرج كلاسيكي مريح للعين'
+      'pattern': 'doodles',
+      'desc': 'رسومات ونقوش تليكرام الأكاديمية مع أسود كربوني فخم'
     },
     {
-      'id': 'preset_amber_glow',
-      'title': 'وهج العنبر',
-      'colors': '0xFF1A1208,0xFF0A0804',
-      'desc': 'أجواء أكاديمية دافئة'
+      'id': 'tg_amber_warm',
+      'title': 'وهج العنبر الملكي',
+      'colors': '0xFF1E1408,0xFF0F0B04',
+      'pattern': 'academic',
+      'desc': 'أجواء أكاديمية دافئة مع كتب ونجوم وقبعات تخرج'
     },
     {
-      'id': 'preset_midnight_blue',
-      'title': 'سماء بغداد الليلية',
-      'colors': '0xFF0A1220,0xFF050810',
-      'desc': 'أزرق داكن فخم'
+      'id': 'tg_emerald_oasis',
+      'title': 'واحة الزمرد الهادئة',
+      'colors': '0xFF0A1C14,0xFF050E0A',
+      'pattern': 'botanical',
+      'desc': 'أخضر زمردي مريح مع أوراق نباتية لطيفة'
     },
     {
-      'id': 'preset_forest_dark',
-      'title': 'واحة دجلة',
-      'colors': '0xFF091A12,0xFF040A07',
-      'desc': 'أخضر هادئ ومريح'
+      'id': 'tg_midnight_space',
+      'title': 'أزرق كوني ليلي',
+      'colors': '0xFF0A1224,0xFF050912',
+      'pattern': 'celestial',
+      'desc': 'تدرج نيلي عميق مع كواكب وأقمار وأجرام سماوية'
     },
     {
-      'id': 'preset_purple_mist',
-      'title': 'أثير الحكمة',
-      'colors': '0xFF160E22,0xFF07040B',
-      'desc': 'تدرج بنفسجي راقٍ'
+      'id': 'tg_slate_geometry',
+      'title': 'رصاصي غرافيتي حديث',
+      'colors': '0xFF14181F,0xFF0B0E12',
+      'pattern': 'geometric',
+      'desc': 'شبكة نقاط ومكعبات هندسية رقمية عالية الدقة'
     },
     {
-      'id': 'preset_geometric_pattern',
-      'title': 'نقوش أكاديمية',
-      'colors': '0xFF1A1C23,0xFF0F1015',
-      'desc': 'مظهر رقمي حديث'
+      'id': 'tg_crimson_twilight',
+      'title': 'شفق الشام الدافئ',
+      'colors': '0xFF220C12,0xFF120509',
+      'pattern': 'waves',
+      'desc': 'تدرج قرمزي ناعم مع موجات هندسية رقيقة'
+    },
+    {
+      'id': 'tg_cyber_violet',
+      'title': 'بنفسجي نيون مستقبلي',
+      'colors': '0xFF180A26,0xFF0C0514',
+      'pattern': 'cyber',
+      'desc': 'تدرج موف عميق مع رموز تقنية وكود وسماعات'
+    },
+    {
+      'id': 'tg_desert_sand',
+      'title': 'رمال الصحراء الذهبية',
+      'colors': '0xFF1E1812,0xFF120E0A',
+      'pattern': 'arabesque',
+      'desc': 'بيج رملي دافئ مع نقوش أرابيسك وزخارف عربية'
+    },
+    {
+      'id': 'tg_minimal_clouds',
+      'title': 'سحب المطر والمزن (ودق)',
+      'colors': '0xFF101920,0xFF080D11',
+      'pattern': 'clouds',
+      'desc': 'تدرج مائي هادئ مع سحب سابحة وقطرات ودق'
     },
   ];
 
@@ -218,6 +245,9 @@ class ChatSettingsService extends ChangeNotifier {
           final list = jsonDecode(foldersJson);
           if (list is List && list.isNotEmpty) {
             _folders = list.map((e) => ChatFolderModel.fromMap(Map<String, dynamic>.from(e as Map))).toList();
+            for (final f in _folders) {
+              if (f.name == 'قنوات ودق') f.name = 'القنوات';
+            }
           }
         } catch (_) {}
       }

@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_settings_service.dart';
+import '../../chat/presentation/widgets/chat_wallpapers.dart';
 
 class ChatWallpaperScreen extends StatefulWidget {
   const ChatWallpaperScreen({super.key});
@@ -59,85 +60,73 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen> {
   }
 
   Widget _buildPreviewBox() {
-    final wallpaper = _service.wallpaper;
     final theme = _service.activeTheme;
-
-    Decoration decoration;
-    if (wallpaper == null) {
-      decoration = const BoxDecoration(
-        color: Color(0xFF0F1115),
-      );
-    } else if (wallpaper.startsWith('data:image')) {
-      try {
-        final comma = wallpaper.indexOf(',');
-        final base64Str = comma != -1 ? wallpaper.substring(comma + 1) : wallpaper;
-        final bytes = base64Decode(base64Str);
-        decoration = BoxDecoration(
-          image: DecorationImage(
-            image: MemoryImage(bytes),
-            fit: BoxFit.cover,
-            colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.35), BlendMode.darken),
-          ),
-        );
-      } catch (_) {
-        decoration = const BoxDecoration(color: Color(0xFF0F1115));
-      }
-    } else {
-      // Preset gradient
-      final preset = ChatSettingsService.presetWallpapers.firstWhere(
-        (p) => p['id'] == wallpaper,
-        orElse: () => ChatSettingsService.presetWallpapers[0],
-      );
-      final colors = preset['colors']!.split(',').map((c) => Color(int.parse(c.trim()))).toList();
-      decoration = BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: colors,
-        ),
-      );
-    }
 
     return Container(
       height: 220,
       width: double.infinity,
-      decoration: decoration,
       clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          // Simulated conversation bubbles
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: theme.receiverBubbleColor.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: Text(
-                      "معاينة الخلفية مع فقاعة الرسالة المستلمة",
-                      style: TextStyle(fontSize: _service.fontSize - 1, color: theme.receiverTextColor),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(18)),
+      child: ChatWallpaperBackground(
+        child: Stack(
+          children: [
+            // Simulated conversation bubbles
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: theme.receiverBubbleColor.withValues(alpha: 0.95),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Text(
+                        "معاينة الخلفية مع فقاعة الرسالة المستلمة",
+                        style: TextStyle(fontSize: _service.fontSize - 1, color: theme.receiverTextColor),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: theme.senderBubbleColor.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: theme.borderColor.withValues(alpha: 0.5)),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: theme.senderBubbleColor.withValues(alpha: 0.95),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: theme.borderColor.withValues(alpha: 0.5)),
+                      ),
+                      child: Text(
+                        "خلفية تليكرام أنيقة ومريحة للقراءة! ✨",
+                        style: TextStyle(fontSize: _service.fontSize - 1, color: theme.senderTextColor),
+                      ),
                     ),
-                    child: Text(
-                      "ممتازة جداً ومريحة للقراءة! ✨",
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              bottom: 8,
+              left: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text("معاينة حية للمحادثة", style: TextStyle(color: Colors.white70, fontSize: 11)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
                       style: TextStyle(fontSize: _service.fontSize - 1, color: theme.senderTextColor),
                     ),
                   ),

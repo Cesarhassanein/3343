@@ -328,8 +328,8 @@ class ChatService {
           try {
             final profilesRes = await client
                 .from('profiles')
-                .select('username, avatar_url, full_name')
-                .filter('username', 'in', usernamesToFetch);
+                .select('username, avatar_url, full_name, bio')
+                .inFilter('username', usernamesToFetch);
 
             final Map<String, Map<String, dynamic>> profileMap = {};
             for (final p in (profilesRes as List<dynamic>)) {
@@ -355,7 +355,7 @@ class ChatService {
                   adminUsernames: c.adminUsernames,
                   memberUsernames: c.memberUsernames,
                   avatarUrl: av,
-                  description: c.description,
+                  description: (p['bio'] != null && p['bio'].toString().isNotEmpty) ? p['bio'].toString() : c.description,
                   isMuted: c.isMuted,
                 );
               }

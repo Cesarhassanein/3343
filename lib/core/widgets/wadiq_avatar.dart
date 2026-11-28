@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../theme/wadiq_colors.dart';
 import '../services/wadiq_api_service.dart';
@@ -26,6 +27,54 @@ class WadiqAvatar extends StatelessWidget {
     final effectiveFontSize = fontSize ?? (radius * 0.9);
 
     if (hasValidUrl) {
+      // 1. Base64 Data URI Avatar
+      if (cleanUrl.startsWith('data:image')) {
+        try {
+          final comma = cleanUrl.indexOf(',');
+          final b64 = comma != -1 ? cleanUrl.substring(comma + 1) : cleanUrl;
+          final bytes = base64Decode(b64);
+          return Container(
+            width: radius * 2,
+            height: radius * 2,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: border,
+            ),
+            child: ClipOval(
+              child: Image.memory(
+                bytes,
+                width: radius * 2,
+                height: radius * 2,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => _buildFallback(initial, effectiveFontSize),
+              ),
+            ),
+          );
+        } catch (_) {}
+      }
+
+      // 2. Local Asset Avatar
+      if (cleanUrl.startsWith('assets/')) {
+        return Container(
+          width: radius * 2,
+          height: radius * 2,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: border,
+          ),
+          child: ClipOval(
+            child: Image.asset(
+              cleanUrl,
+              width: radius * 2,
+              height: radius * 2,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) => _buildFallback(initial, effectiveFontSize),
+            ),
+          ),
+        );
+      }
+
+      // 3. Network or Proxied Telegram Avatar
       final fullUrl = WadiqApiService.instance.getMediaUrl(cleanUrl);
       return Container(
         width: radius * 2,
