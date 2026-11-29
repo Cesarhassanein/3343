@@ -6,8 +6,10 @@ import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/post_service.dart';
 import '../../../../core/services/reel_service.dart';
 import '../../../../core/services/chat_service.dart';
+import '../../../../core/services/supabase_config.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
 import '../../../chat/presentation/screens/chat_room_screen.dart';
+import '../../../feed/presentation/widgets/post_card.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final String name;
@@ -59,6 +61,45 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
     _userRole = widget.role;
     _isFollowing = PostService.instance.isUserFollowed(_cleanUsername);
     _followersCount = _isFollowing ? 1 : 0;
+    _loadUserData();
+  }
+
+  Future<void> _loadUserData() async {
+    setState(() => _isLoading = true);
+    try {
+      final clean = _cleanUsername.toLowerCase();
+      final client = SupabaseConfig.client;
+      if (client != null) {
+        try {
+          final res = await client
+              .from('profiles')
+              .select('full_name, username, bio, avatar_url, academic_stage, department')
+              .eq('username', clean)
+              .maybeSingle();
+          if (res != null) {
+            if (res['full_name'] != null && res['full_name'].toString().isNotEmpty) {
+              _displayName = res['full_name'].toString();
+            }
+            if (res['academic_stage'] != null && res['academic_stage'].toString().isNotEmpty) {
+              _userRole = res['academic_stage'].toString();
+            }
+          }
+        } catch (_) {}
+      }
+
+      final posts = await PostService.instance.fetchPostsByUser(clean);
+      final reels = await ReelService.instance.fetchReelsByUser(clean);
+
+      if (mounted) {
+        setState(() {
+          _userPosts = posts;
+          _userReels = reels;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -489,10 +530,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                     fontSize: 14,
                     fontWeight: FontWeight.normal,
                   ),
-                  tabs: const [
-                    Tab(text: "الريلز (0)"),
-                    Tab(text: "المنشورات (0)"),
-                    Tab(text: "المقررات"),
+                  tabs: [
+                    Tab(text: "الريلز (${_userReels.length})"),
+                    Tab(text: "المنشورات (${_userPosts.length})"),
+                    const Tab(text: "المقررات"),
                   ],
                 ),
               ),
@@ -501,19 +542,108 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
             // Full-width divider under tabs
             Divider(color: dividerColor, height: 1, thickness: 1),
 
-            // 7. Body / Empty State with Center Circular Loading Spinner (with faint background track)
+            // 7. Dynamic Body: Real Reels, Posts & Courses (Point 35)
             Expanded(
-              child: Center(
-                child: SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.8,
-                    backgroundColor: sageColor.withValues(alpha: 0.22),
-                    valueColor: AlwaysStoppedAnimation<Color>(sageColor),
-                  ),
-                ),
-              ),
+              child: _isLoading
+                  ? Center(
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.8,
+                          backgroundColor: sageColor.withValues(alpha: 0.22),
+                          valueColor: AlwaysStoppedAnimation<Color>(sageColor),
+                        ),
+                      ),
+                    )
+                  : TabBarView(
+                      controller: _tabController,
+                      children: [
+                        // Tab 0: Reels
+                        _userReels.isEmpty
+                            ? Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.video_collection_outlined, size: 48, color: subtextColor.withOpacity(0.5)),
+                                    const SizedBox(height: 8),
+                                    Text("لا توجد مقاطع ريلز منشورة لهذا المستخدم", style: TextStyle(color: subtextColor, fontSize: 13, fontFamily: 'Cairo')),
+                                  ],
+                                ),
+                              )
+                            : GridView.builder(
+                                padding: const EdgeInsets.all(12),
+                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 3,
+                                  crossAxisSpacing: 8,
+                                  mainAxisSpacing: 8,
+                                  childAspectRatio: 0.65,
+                                ),
+                                itemCount: _userReels.length,
+                                itemBuilder: (context, i) {
+                                  final r = _userReels[i];
+                                  return Container(
+                                    decoration: BoxDecoration(
+                                      color: isDark ? const Color(0xFF131D24) : const Color(0xFFE5EDE7),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: dividerColor),
+                                    ),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        const Center(child: Icon(Icons.play_circle_fill_rounded, color: Colors.white70, size: 36)),
+                                        Positioned(
+                                          bottom: 6,
+                                          right: 6,
+                                          child: Text(
+                                            "${r.viewsCount} مشاهدة",
+                                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+
+                        // Tab 1: Posts
+                        _userPosts.isEmpty
+                            ? Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.article_outlined, size: 48, color: subtextColor.withOpacity(0.5)),
+                                    const SizedBox(height: 8),
+                                    Text("لا توجد منشورات لهذا المستخدم", style: TextStyle(color: subtextColor, fontSize: 13, fontFamily: 'Cairo')),
+                                  ],
+                                ),
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                itemCount: _userPosts.length,
+                                itemBuilder: (context, i) {
+                                  return PostCard(post: _userPosts[i]);
+                                },
+                              ),
+
+                        // Tab 2: Courses
+                        ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.menu_book_rounded, color: Color(0xFF759D80)),
+                              title: Text("الرياضيات المتقدمة I", style: TextStyle(color: primaryTextColor, fontSize: 14, fontWeight: FontWeight.bold)),
+                              subtitle: Text("المرحلة الثانية • كلية العلوم", style: TextStyle(color: subtextColor, fontSize: 12)),
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.school_rounded, color: Color(0xFF759D80)),
+                              title: Text("هياكل البيانات والخوارزميات", style: TextStyle(color: primaryTextColor, fontSize: 14, fontWeight: FontWeight.bold)),
+                              subtitle: Text("المرحلة الثانية • قسم علوم الحاسوب", style: TextStyle(color: subtextColor, fontSize: 12)),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
             ),
           ],
         ),

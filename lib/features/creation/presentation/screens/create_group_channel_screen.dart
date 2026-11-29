@@ -113,16 +113,13 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
       _currentStep = widget.initialStep!.clamp(0, 2);
     }
 
-    // Default prefill for visual mockup fidelity if empty in step 3
+    // Only set default preview if empty in step 3
     if (_currentStep == 2) {
       if (_nameController.text.isEmpty) {
         _nameController.text = widget.isChannel ? "قناة الرياضيات العامة" : "قروب الرياضيات العامة";
       }
       if (_usernameController.text.isEmpty) {
         _usernameController.text = "math_univ";
-      }
-      if (_descController.text.isEmpty) {
-        _descController.text = "نبذة عن القناة والقوانين...";
       }
     }
   }
@@ -165,46 +162,78 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
 
   void _nextStep() {
     if (_currentStep == 0) {
+      if (_avatarBase64 == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("يرجى اختيار صورة مطلوبة أولاً"),
+            backgroundColor: WadiqColors.alert,
+          ),
+        );
+        return;
+      }
+      if (_nameController.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("يرجى إدخال اسم ${widget.isChannel ? 'القناة' : 'المجموعة'} المطلوب"),
+            backgroundColor: WadiqColors.alert,
+          ),
+        );
+        return;
+      }
       setState(() => _currentStep = 1);
     } else if (_currentStep == 1) {
-      setState(() {
-        if (_nameController.text.trim().isEmpty) {
-          _nameController.text = widget.isChannel ? "قناة الرياضيات العامة" : "قروب الرياضيات العامة";
-        }
-        if (_usernameController.text.trim().isEmpty) {
-          _usernameController.text = "math_univ";
-        }
-        if (_descController.text.trim().isEmpty) {
-          _descController.text = "نبذة عن القناة والقوانين...";
-        }
-        _currentStep = 2;
-      });
+      final username = _usernameController.text.replaceAll('@', '').trim().toLowerCase();
+      if (username.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("يرجى إدخال معرّف فريد @ مطلوب"),
+            backgroundColor: WadiqColors.alert,
+          ),
+        );
+        return;
+      }
+      final existingConv = ChatService.instance.getConversationById(widget.isChannel ? 'channel_$username' : 'group_$username');
+      if (existingConv != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("هذا المعرّف مستخدم بالفعل، يرجى اختيار معرّف آخر"),
+            backgroundColor: WadiqColors.alert,
+          ),
+        );
+        return;
+      }
+      setState(() => _currentStep = 2);
     } else {
       _create();
     }
   }
 
   void _create() async {
-    final name = _nameController.text.trim().isNotEmpty
-        ? _nameController.text.trim()
-        : (widget.isChannel ? "قناة الرياضيات العامة" : "قروب الرياضيات العامة");
-    final username = _usernameController.text.trim().isNotEmpty
-        ? _usernameController.text.replaceAll('@', '').trim().toLowerCase()
-        : "math_univ";
-    final desc = _descController.text.trim().isNotEmpty
-        ? _descController.text.trim()
-        : (widget.isChannel ? 'نبذة عن القناة والقوانين...' : 'مجموعة دراسية');
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("اسم ${widget.isChannel ? 'القناة' : 'المجموعة'} مطلوب"),
+          backgroundColor: WadiqColors.alert,
+        ),
+      );
+      return;
+    }
+    final username = _usernameController.text.replaceAll('@', '').trim().toLowerCase();
+    if (username.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("المعرّف مطلوب"),
+          backgroundColor: WadiqColors.alert,
+        ),
+      );
+      return;
+    }
+    final desc = _descController.text.trim(); // strictly empty if user left it empty (Point 16)
 
     setState(() => _isLoading = true);
 
     try {
-      final existingConv = ChatService.instance.getConversationById(username);
-      final isTakenUser = await AuthService.instance.isUsernameTaken(username);
-
-      if (existingConv != null || isTakenUser) {
-        // Continue for testing
-      }
-
       String? finalAvatarUrl = _avatarBase64;
       if (_avatarBase64 != null && _avatarBase64!.startsWith('data:image')) {
         final uploadedUrl = await WadiqApiService.instance.uploadBase64Image(
@@ -222,7 +251,7 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
         username: username,
         isChannel: widget.isChannel,
         isGroup: !widget.isChannel,
-        description: desc,
+        description: desc.isNotEmpty ? desc : null,
         avatarUrl: finalAvatarUrl,
       );
 
@@ -233,7 +262,7 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
           backgroundColor: const Color(0xFF759D80),
         ),
       );
-      Navigator.pop(context);
+      Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       final msg = e.toString().replaceFirst('StateError: ', '');
@@ -268,16 +297,13 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  GestureDetector(
-                    onTap: _toggleTheme,
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        color: primaryTextColor,
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'Cairo',
-                      ),
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: primaryTextColor,
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Cairo',
                     ),
                   ),
                   if (Navigator.canPop(context) || _currentStep > 0)

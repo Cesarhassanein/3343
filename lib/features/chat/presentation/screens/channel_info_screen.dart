@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+// ignore: avoid_web_libraries_in_flutter
+import 'dart:html' as html if (dart.library.io) 'dart:io';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_service.dart';
@@ -140,12 +144,43 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
     setState(() {
       _isInContacts = !_isInContacts;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_isInContacts ? "تمت إضافة @$_realUsername إلى جهات الاتصال بنجاح! ✓" : "تمت إزالة المستخدم من جهات الاتصال"),
-        backgroundColor: _isInContacts ? WadiqColors.success : WadiqColors.alert,
-      ),
-    );
+
+    if (_isInContacts) {
+      // Generate actual device contact vCard (vcf 3.0)
+      final vcard = "BEGIN:VCARD\r\n"
+          "VERSION:3.0\r\n"
+          "FN:$_realName\r\n"
+          "N:;$_realName;;;\r\n"
+          "NOTE:Wadiq App User @$_realUsername\r\n"
+          "URL:https://wadiq.app/u/$_realUsername\r\n"
+          "END:VCARD\r\n";
+
+      if (kIsWeb) {
+        try {
+          final bytes = utf8.encode(vcard);
+          final blob = html.Blob([bytes], 'text/vcard');
+          final url = html.Url.createObjectUrlFromBlob(blob);
+          final anchor = html.AnchorElement(href: url)
+            ..setAttribute("download", "$_realUsername.vcf")
+            ..click();
+          html.Url.revokeObjectUrl(url);
+        } catch (_) {}
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("تم تحميل بطاقة جهة الاتصال ($_realName.vcf) لإضافتها لجهازك بنجاح! ✓"),
+          backgroundColor: WadiqColors.success,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("تمت إزالة جهة الاتصال"),
+          backgroundColor: WadiqColors.alert,
+        ),
+      );
+    }
   }
 
   void _openManagementSettings() async {
@@ -246,7 +281,8 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
         : "عضو مسجل في منصة ودق";
 
     final myUsername = AuthService.instance.currentUser.username.replaceAll('@', '').toLowerCase();
-    final isOwnerOrAdmin = widget.isChannel || (conv != null && conv!.canUserPost(myUsername));
+    // Edit Pen strictly for Channels and Groups where user is owner or admin (Never for private direct chats - Point 11)
+    final isOwnerOrAdmin = widget.isChannel || (conv != null && conv!.isGroup && (conv!.ownerUsername.toLowerCase() == myUsername || conv!.adminUsernames.map((u) => u.toLowerCase()).contains(myUsername)));
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -312,14 +348,24 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
                 children: [
                   const SizedBox(height: 10),
 
-                  // 2. Real Avatar Circle
+                  // 2. Real Avatar Circle (strictly locked circular dimensions to prevent square deformation - Point 9)
                   Center(
-                    child: WadiqAvatar(
-                      avatarUrl: _realAvatarUrl,
-                      fallbackInitial: _realName.isNotEmpty ? _realName.substring(0, 1) : widget.avatarChar,
-                      radius: 54,
-                      fontSize: 44,
-                      border: Border.all(color: sageColor, width: 2.2),
+                    child: Container(
+                      width: 108,
+                      height: 108,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ClipOval(
+                        child: WadiqAvatar(
+                          avatarUrl: _realAvatarUrl,
+                          fallbackInitial: _realName.isNotEmpty ? _realName.substring(0, 1) : widget.avatarChar,
+                          radius: 54,
+                          fontSize: 44,
+                          border: Border.all(color: sageColor, width: 2.2),
+                        ),
+                      ),
                     ),
                   ),
 
@@ -409,7 +455,9 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
                             label: "بحث",
                             borderColor: borderColor,
                             labelColor: sageMuted,
-                            onTap: () {},
+                            onTap: () {
+                              Navigator.pop(context, 'open_search');
+                            },
                           ),
                           _buildActionButton(
                             iconWidget: Icon(Icons.link_rounded, color: sageColor, size: 24),
@@ -634,7 +682,30 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
 
   Widget _buildTabContent(bool isDark, Color subColor) {
     if (_selectedTabIndex == 0) {
-      // Media Tab
+      // Real Media Tab
+      final mediaMsgs = _messages.where((m) =>
+          (m.mediaUrl != null && m.mediaUrl!.isNotEmpty && m.mediaUrl != 'voice_placeholder') ||
+          m.content.startsWith('data:image') ||
+          m.content.contains('.png') ||
+          m.content.contains('.jpg') ||
+          m.content.contains('.jpeg') ||
+          m.content.contains('.webp')).toList();
+
+      if (mediaMsgs.isEmpty) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 28),
+          child: Center(
+            child: Column(
+              children: [
+                Icon(Icons.photo_library_outlined, size: 40, color: subColor.withOpacity(0.5)),
+                const SizedBox(height: 8),
+                Text("لا توجد وسائط مشاركة حتى الآن", style: TextStyle(color: subColor, fontSize: 13, fontFamily: 'Cairo')),
+              ],
+            ),
+          ),
+        );
+      }
+
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: GridView.builder(
@@ -645,63 +716,128 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
             crossAxisSpacing: 6,
             mainAxisSpacing: 6,
           ),
-          itemCount: 6,
+          itemCount: mediaMsgs.length,
           itemBuilder: (context, i) {
-            return Container(
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF131D24) : const Color(0xFFE5EDE7),
-                borderRadius: BorderRadius.circular(8),
+            final m = mediaMsgs[i];
+            final url = m.mediaUrl ?? (m.content.startsWith('data:image') ? m.content : '');
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF131D24) : const Color(0xFFE5EDE7),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: url.startsWith('data:image')
+                    ? Image.memory(
+                        base64Decode(url.substring(url.indexOf(',') + 1)),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Icon(Icons.image_outlined, color: subColor, size: 28),
+                      )
+                    : (url.isNotEmpty
+                        ? Image.network(
+                            url,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Icon(Icons.image_outlined, color: subColor, size: 28),
+                          )
+                        : Icon(Icons.image_outlined, color: subColor, size: 28)),
               ),
-              child: Icon(Icons.image_outlined, color: subColor, size: 28),
             );
           },
         ),
       );
     } else if (_selectedTabIndex == 1) {
-      // Links Tab
+      // Real Links Tab
+      final links = <String>[];
+      final reg = RegExp(r'(https?://[^\s]+|www\.[^\s]+)');
+      for (final m in _messages) {
+        for (final match in reg.allMatches(m.content)) {
+          final l = match.group(0);
+          if (l != null && !links.contains(l)) links.add(l);
+        }
+      }
+
+      if (links.isEmpty) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 28),
+          child: Center(
+            child: Column(
+              children: [
+                Icon(Icons.link_off_rounded, size: 40, color: subColor.withOpacity(0.5)),
+                const SizedBox(height: 8),
+                Text("لا توجد روابط مشاركة حتى الآن", style: TextStyle(color: subColor, fontSize: 13, fontFamily: 'Cairo')),
+              ],
+            ),
+          ),
+        );
+      }
+
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
-          children: [
-            ListTile(
+          children: links.map((link) {
+            return ListTile(
               leading: Icon(Icons.link, color: subColor),
-              title: const Text("https://wadiq.app/academic-resources", style: TextStyle(color: Colors.white, fontSize: 13)),
-              subtitle: Text("مستودع الملازم والمراجع الرسمية", style: TextStyle(color: subColor, fontSize: 11)),
-            ),
-          ],
+              title: Text(link, style: const TextStyle(color: Colors.white, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text("رابط تم إرساله في المحادثة", style: TextStyle(color: subColor, fontSize: 11)),
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: link));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text("تم نسخ الرابط: $link")),
+                );
+              },
+            );
+          }).toList(),
         ),
       );
     } else if (_selectedTabIndex == 2) {
-      // Files Tab
+      // Real Files Tab
+      final fileMsgs = _messages.where((m) =>
+          m.mediaType == 'file' ||
+          m.content.contains('.pdf') ||
+          m.content.contains('.doc') ||
+          m.content.contains('.zip')).toList();
+
+      if (fileMsgs.isEmpty) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 28),
+          child: Center(
+            child: Column(
+              children: [
+                Icon(Icons.folder_open_outlined, size: 40, color: subColor.withOpacity(0.5)),
+                const SizedBox(height: 8),
+                Text("لا توجد ملفات أو مستندات مشاركة", style: TextStyle(color: subColor, fontSize: 13, fontFamily: 'Cairo')),
+              ],
+            ),
+          ),
+        );
+      }
+
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
-          children: [
-            ListTile(
-              leading: Icon(Icons.picture_as_pdf, color: subColor),
-              title: const Text("خطة المقرر والمنهاج 2026.pdf", style: TextStyle(color: Colors.white, fontSize: 13)),
-              subtitle: Text("2.4 MB • 24 نوفمبر", style: TextStyle(color: subColor, fontSize: 11)),
-            ),
-          ],
+          children: fileMsgs.map((m) {
+            return ListTile(
+              leading: Icon(Icons.insert_drive_file_outlined, color: subColor),
+              title: Text(m.content, style: const TextStyle(color: Colors.white, fontSize: 13)),
+              subtitle: Text(m.time, style: TextStyle(color: subColor, fontSize: 11)),
+            );
+          }).toList(),
         ),
       );
     } else {
       // Members Tab
+      final members = conv?.memberUsernames ?? [_realUsername];
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
-          children: [
-            ListTile(
-              leading: WadiqAvatar(avatarUrl: null, fallbackInitial: "ح", radius: 18),
-              title: const Text("حسين (مشرف القناة)", style: TextStyle(color: Colors.white, fontSize: 13)),
-              subtitle: Text("@hussein_admin", style: TextStyle(color: subColor, fontSize: 11)),
-            ),
-            ListTile(
-              leading: WadiqAvatar(avatarUrl: null, fallbackInitial: "ز", radius: 18),
-              title: const Text("زينب الرافدين", style: TextStyle(color: Colors.white, fontSize: 13)),
-              subtitle: Text("@zainab_99", style: TextStyle(color: subColor, fontSize: 11)),
-            ),
-          ],
+          children: members.map((un) {
+            final isOwner = conv?.ownerUsername == un;
+            return ListTile(
+              leading: WadiqAvatar(avatarUrl: null, fallbackInitial: un.isNotEmpty ? un.substring(0, 1) : "ع", radius: 18),
+              title: Text(un, style: const TextStyle(color: Colors.white, fontSize: 13)),
+              subtitle: Text(isOwner ? "المالك" : "عضو", style: TextStyle(color: subColor, fontSize: 11)),
+            );
+          }).toList(),
         ),
       );
     }

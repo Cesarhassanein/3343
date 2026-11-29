@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_service.dart';
@@ -71,10 +73,12 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
   List<Map<String, dynamic>> _bannedUsers = [];
   List<Map<String, dynamic>> _restrictedUsers = [];
   List<Map<String, dynamic>> _auditLogs = [];
+  String? _avatarUrl;
 
   @override
   void initState() {
     super.initState();
+    _avatarUrl = widget.avatarUrl;
     _nameController = TextEditingController(text: widget.title);
     _bioController = TextEditingController(text: widget.description ?? 'قناة تعليمية وأكاديمية رسمية في منصة ودق');
     _usernameController = TextEditingController(text: widget.username ?? widget.title.replaceAll(' ', '_').toLowerCase());
@@ -160,7 +164,59 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
     super.dispose();
   }
 
+  void _logAction(String action) {
+    final myUser = AuthService.instance.currentUser.username.replaceAll('@', '');
+    setState(() {
+      _auditLogs.insert(0, {
+        'actor': myUser,
+        'action': action,
+        'time': 'الآن',
+      });
+    });
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final picker = ImagePicker();
+      final XFile? img = await picker.pickImage(source: ImageSource.gallery);
+      if (img != null) {
+        final bytes = await img.readAsBytes();
+        final b64 = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+        setState(() {
+          _avatarUrl = b64;
+        });
+        _logAction("تحديث صورة ${widget.isChannel ? 'القناة' : 'المجموعة'}");
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("تم اختيار الصورة وتحديثها بنجاح! ✓"), backgroundColor: WadiqColors.success),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("تعذر اختيار الصورة: $e"), backgroundColor: WadiqColors.alert),
+      );
+    }
+  }
+
   void _saveSettings() {
+    final title = _nameController.text.trim();
+    final bio = _bioController.text.trim();
+    final username = _usernameController.text.trim();
+
+    // Persist changes to ChatService (Point 21)
+    ChatService.instance.updateConversationDetails(
+      id: widget.conversationId,
+      name: title,
+      description: bio,
+      avatarUrl: _avatarUrl,
+      adminUsernames: _admins.map((a) => a['username']?.toString() ?? '').where((u) => u.isNotEmpty).toList(),
+      memberUsernames: _members.map((m) => m['username']?.toString() ?? '').where((u) => u.isNotEmpty).toList(),
+      bannedUsernames: _bannedUsers.map((b) => b['username']?.toString() ?? '').where((u) => u.isNotEmpty).toList(),
+      restrictedUsernames: _restrictedUsers.map((r) => r['username']?.toString() ?? '').where((u) => u.isNotEmpty).toList(),
+    );
+
+    _logAction("حفظ كافة إعدادات وتعديلات ${widget.isChannel ? 'القناة' : 'المجموعة'}");
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text("تم حفظ كافة إعدادات وتعديلات القناة بنجاح! ✓"),
@@ -168,11 +224,12 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
       ),
     );
     Navigator.pop(context, {
-      'title': _nameController.text.trim(),
-      'bio': _bioController.text.trim(),
-      'username': _usernameController.text.trim(),
+      'title': title,
+      'bio': bio,
+      'username': username,
+      'avatarUrl': _avatarUrl,
       'isPublic': _isPublic,
-      'inviteLink': _isPublic ? "https://wadiq.app/@${_usernameController.text.trim()}" : _privateInviteHash,
+      'inviteLink': _isPublic ? "https://wadiq.app/@$username" : _privateInviteHash,
     });
   }
 
@@ -266,27 +323,30 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
         children: [
           Row(
             children: [
-              Stack(
-                children: [
-                  WadiqAvatar(
-                    avatarUrl: widget.avatarUrl,
-                    fallbackInitial: widget.title.isNotEmpty ? widget.title[0] : 'ق',
-                    radius: 36,
-                    fontSize: 26,
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: WadiqColors.primaryAmber,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.camera_alt, color: Colors.black, size: 14),
+              GestureDetector(
+                onTap: _pickImage,
+                child: Stack(
+                  children: [
+                    WadiqAvatar(
+                      avatarUrl: _avatarUrl ?? widget.avatarUrl,
+                      fallbackInitial: widget.title.isNotEmpty ? widget.title[0] : 'ق',
+                      radius: 36,
+                      fontSize: 26,
                     ),
-                  ),
-                ],
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: WadiqColors.primaryAmber,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.camera_alt, color: Colors.black, size: 14),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -924,6 +984,136 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
     );
   }
 
+  void _showBannedUsersDialog() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF101622),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text("المستخدمون المحظورون (${_bannedUsers.length})", style: WadiqTypography.titleLarge),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white54),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_bannedUsers.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(child: Text("لا يوجد مستخدمون محظورون حالياً", style: TextStyle(color: Colors.white54))),
+                  )
+                else
+                  ..._bannedUsers.map((u) {
+                    final un = u['username'] ?? '';
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const CircleAvatar(
+                        backgroundColor: Colors.redAccent,
+                        radius: 16,
+                        child: Icon(Icons.block, size: 18, color: Colors.white),
+                      ),
+                      title: Text(u['name'] ?? un, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                      subtitle: Text("@$un • ${u['date'] ?? ''}", style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                      trailing: TextButton(
+                        child: const Text("إلغاء الحظر", style: TextStyle(color: WadiqColors.primaryAmber, fontWeight: FontWeight.bold)),
+                        onPressed: () {
+                          setState(() {
+                            _bannedUsers.removeWhere((item) => item['username'] == un);
+                          });
+                          setSheetState(() {});
+                          _logAction("إلغاء حظر المستخدم @$un");
+                          ChatService.instance.unbanMember(widget.conversationId, un);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text("تم إلغاء حظر @$un بنجاح ✓"), backgroundColor: WadiqColors.success),
+                          );
+                        },
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showRestrictedUsersDialog() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF101622),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text("المستخدمون المقيدون (${_restrictedUsers.length})", style: WadiqTypography.titleLarge),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white54),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_restrictedUsers.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(child: Text("لا يوجد مستخدمون مقيدون حالياً", style: TextStyle(color: Colors.white54))),
+                  )
+                else
+                  ..._restrictedUsers.map((u) {
+                    final un = u['username'] ?? '';
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0xFFF59E0B),
+                        radius: 16,
+                        child: Icon(Icons.timer_off_outlined, size: 18, color: Colors.black),
+                      ),
+                      title: Text(u['name'] ?? un, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                      subtitle: Text("@$un • ${u['date'] ?? ''}", style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                      trailing: TextButton(
+                        child: const Text("إلغاء التقييد", style: TextStyle(color: WadiqColors.primaryAmber, fontWeight: FontWeight.bold)),
+                        onPressed: () {
+                          setState(() {
+                            _restrictedUsers.removeWhere((item) => item['username'] == un);
+                          });
+                          setSheetState(() {});
+                          _logAction("إلغاء تقييد المستخدم @$un");
+                          ChatService.instance.unrestrictMember(widget.conversationId, un);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text("تم فك القيود عن @$un بنجاح ✓"), backgroundColor: WadiqColors.success),
+                          );
+                        },
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   // --- Section 9: Moderation Lists (Banned & Restricted) ---
   Widget _buildModerationListsSection() {
     return Container(
@@ -943,18 +1133,14 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
             leading: const Icon(Icons.block_rounded, color: WadiqColors.alert),
             title: Text("مستخدمون تمت إزالتهم وحظرهم (${_bannedUsers.length})", style: const TextStyle(color: Colors.white, fontSize: 14)),
             trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.white54),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("قائمة المحظورين تحتوي على الحسابات المخالفة")));
-            },
+            onTap: _showBannedUsersDialog,
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.timer_off_outlined, color: Color(0xFFF59E0B)),
             title: Text("مستخدمون تم تقييدهم (${_restrictedUsers.length})", style: const TextStyle(color: Colors.white, fontSize: 14)),
             trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.white54),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("قائمة المقيدين من إرسال وسائط مؤقتاً")));
-            },
+            onTap: _showRestrictedUsersDialog,
           ),
         ],
       ),

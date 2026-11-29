@@ -693,6 +693,19 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
                         chat.time,
                         style: WadiqTypography.caption.copyWith(fontSize: 11),
                       ),
+                      if (chat.unreadCount > 0)
+                        Container(
+                          margin: const EdgeInsets.only(left: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: WadiqColors.primaryAmber,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            "${chat.unreadCount}",
+                            style: const TextStyle(color: Colors.black, fontSize: 10, fontWeight: FontWeight.bold),
+                          ),
+                        ),
                     ],
                   ),
                   if (ChatSettingsService.instance.listPreviewMode > 0) ...[

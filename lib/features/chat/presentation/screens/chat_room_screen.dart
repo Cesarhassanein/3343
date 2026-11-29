@@ -83,6 +83,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   // Reactions state (locally tracked per message)
   final Map<String, Map<String, int>> _messageReactions = {};
 
+  // Voice playback animation state (Point 6)
+  String? _activePlayingVoiceId;
+  double _voiceProgress = 0.0;
+  Timer? _voiceTimer;
+
   @override
   void initState() {
     super.initState();
@@ -98,11 +103,49 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   void dispose() {
+    _voiceTimer?.cancel();
     ChatSettingsService.instance.removeListener(_onSettingsChanged);
     ChatService.instance.unsubscribe();
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  bool _isPureEmoji(String text) {
+    final clean = text.replaceAll(RegExp(r'\s+'), '');
+    if (clean.isEmpty) return false;
+    final emojiRegex = RegExp(r'^(\u00a9|\u00ae|[\u2000-\u3300]|\ud83c[\ud000-\udfff]|\ud83d[\ud000-\udfff]|\ud83e[\ud000-\udfff])+$');
+    return emojiRegex.hasMatch(clean);
+  }
+
+  void _togglePlayVoice(MessageModel msg) {
+    if (_activePlayingVoiceId == msg.id) {
+      _voiceTimer?.cancel();
+      setState(() {
+        _activePlayingVoiceId = null;
+        _voiceProgress = 0.0;
+      });
+    } else {
+      _voiceTimer?.cancel();
+      setState(() {
+        _activePlayingVoiceId = msg.id;
+        _voiceProgress = 0.0;
+      });
+      _voiceTimer = Timer.periodic(const Duration(milliseconds: 150), (t) {
+        if (!mounted) {
+          t.cancel();
+          return;
+        }
+        setState(() {
+          _voiceProgress += 0.04;
+          if (_voiceProgress >= 1.0) {
+            _voiceProgress = 0.0;
+            _activePlayingVoiceId = null;
+            t.cancel();
+          }
+        });
+      });
+    }
   }
 
   Future<void> _loadMessages() async {
@@ -151,13 +194,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
 
     setState(() => _isSending = true);
-    final replyContext = _replyingToMessage != null ? "رد على @${_replyingToMessage!.senderUsername}: ${_replyingToMessage!.content}\n" : "";
-    final fullContent = "$replyContext$text";
 
     final sent = await ChatService.instance.sendMessage(
       conversationId: widget.conversationId,
-      content: fullContent,
+      content: text,
       recipientUsername: _effectiveRecipientUsername,
+      replyToId: _replyingToMessage?.id,
+      replyToSender: _replyingToMessage?.senderUsername,
+      replyToSnippet: _replyingToMessage?.content,
     );
 
     if (!mounted) return;
@@ -488,17 +532,44 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
-  // --- Single Tap on Message (Point 1.4: 8 functional options) ---
+  // --- Single Tap on Message (Point 4: Floating quick reactions & actions) ---
   void _showMessageActionMenu(MessageModel msg) {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF101622),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Quick Reactions floating bar (Point 4)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A2332),
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(color: Colors.white12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: ['👍', '❤️', '🔥', '👏', '😂', '😢', '🎓', '🎉'].map((emoji) {
+                  return InkWell(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _addReaction(msg.id, emoji);
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      child: Text(emoji, style: const TextStyle(fontSize: 22)),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
             // 1. Reply
             ListTile(
               leading: const Icon(Icons.reply_rounded, color: WadiqColors.primaryAmber),
@@ -508,28 +579,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 setState(() => _replyingToMessage = msg);
               },
             ),
-            // 2. Copy
-            ListTile(
-              leading: const Icon(Icons.copy_rounded, color: Colors.white70),
-              title: const Text("نسخ", style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                Clipboard.setData(ClipboardData(text: msg.content));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("تم نسخ نص الرسالة")));
-              },
-            ),
-            // 3. Copy Link
-            ListTile(
-              leading: const Icon(Icons.link_rounded, color: Colors.white70),
-              title: const Text("نسخ الرابط", style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                final link = "https://wadiq.app/c/${widget.conversationId}/${msg.id}";
-                Clipboard.setData(ClipboardData(text: link));
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("تم نسخ رابط الرسالة: $link")));
-              },
-            ),
-            // 4. Forward
+            // 2. Forward
             ListTile(
               leading: const Icon(Icons.forward_rounded, color: Colors.white70),
               title: const Text("تحويل", style: TextStyle(color: Colors.white)),
@@ -538,7 +588,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 _forwardMessage(msg);
               },
             ),
-            // 5. Pin
+            // 3. Copy
+            ListTile(
+              leading: const Icon(Icons.copy_rounded, color: Colors.white70),
+              title: const Text("نسخ النص", style: TextStyle(color: Colors.white)),
+              onTap: () {
+                Navigator.pop(ctx);
+                Clipboard.setData(ClipboardData(text: msg.content));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("تم نسخ نص الرسالة ✓")));
+              },
+            ),
+            // 4. Pin
             ListTile(
               leading: const Icon(Icons.push_pin_rounded, color: Color(0xFF38BDF8)),
               title: Text(_pinnedMessage?.id == msg.id ? "إلغاء التثبيت" : "تثبيت الرسالة", style: const TextStyle(color: Colors.white)),
@@ -550,49 +610,117 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 );
               },
             ),
-            // 6. Edit
-            ListTile(
-              leading: const Icon(Icons.edit_rounded, color: Color(0xFF10B981)),
-              title: const Text("تعديل", style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                setState(() {
-                  _editingMessage = msg;
-                  _textController.text = msg.content;
-                });
-              },
-            ),
-            // 7. Report
-            ListTile(
-              leading: const Icon(Icons.flag_outlined, color: Colors.orangeAccent),
-              title: const Text("إبلاغ", style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                ModerationReportDialog.show(
-                  context,
-                  targetType: 'message',
-                  targetId: msg.id,
-                  targetTitle: msg.content,
-                );
-              },
-            ),
-            // 8. Delete
-            ListTile(
-              leading: const Icon(Icons.delete_outline_rounded, color: WadiqColors.alert),
-              title: const Text("حذف", style: TextStyle(color: WadiqColors.alert)),
-              onTap: () {
-                Navigator.pop(ctx);
-                setState(() => _messages.removeWhere((m) => m.id == msg.id));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("تم حذف الرسالة بنجاح")));
-              },
-            ),
+            // 5. Edit (only for my messages)
+            if (msg.isMe)
+              ListTile(
+                leading: const Icon(Icons.edit_rounded, color: Color(0xFF10B981)),
+                title: const Text("تعديل الرسالة", style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() {
+                    _editingMessage = msg;
+                    _textController.text = msg.content;
+                  });
+                },
+              ),
+            // 6. Delete
+            if (msg.isMe || widget.isChannel)
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded, color: WadiqColors.alert),
+                title: const Text("حذف الرسالة", style: TextStyle(color: WadiqColors.alert)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _messages.removeWhere((m) => m.id == msg.id));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("تم حذف الرسالة")));
+                },
+              ),
           ],
         ),
       ),
     );
   }
 
-  // --- Multi-select Mode (Point 1.5: Up to 100 messages) ---
+  // --- Real Functional Forward (Point 30) ---
+  void _forwardMessage(MessageModel msg) {
+    final activeConvs = ChatService.instance.activeConversations;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF101622),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text("تحويل إلى محادثة أو قناة", style: WadiqTypography.titleLarge),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white54),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (activeConvs.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Center(
+                  child: Text("لا توجد محادثات نشطة متاحة للتحويل", style: TextStyle(color: Colors.white54)),
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: activeConvs.length,
+                  itemBuilder: (context, i) {
+                    final target = activeConvs[i];
+                    return ListTile(
+                      leading: WadiqAvatar(
+                        avatarUrl: target.avatarUrl,
+                        fallbackInitial: target.name.isNotEmpty ? target.name.substring(0, 1) : "و",
+                        radius: 18,
+                      ),
+                      title: Text(target.name, style: const TextStyle(color: Colors.white)),
+                      subtitle: Text(
+                        target.isChannel ? "قناة" : target.isGroup ? "مجموعة" : "@${target.username}",
+                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                      ),
+                      trailing: const Icon(Icons.send_rounded, color: WadiqColors.primaryAmber, size: 18),
+                      onTap: () async {
+                        Navigator.pop(ctx);
+                        await ChatService.instance.sendMessage(
+                          conversationId: target.id,
+                          content: msg.content,
+                          mediaUrl: msg.mediaUrl,
+                          mediaType: msg.mediaType,
+                          recipientUsername: target.isChannel || target.isGroup ? null : target.username,
+                          isForwarded: true,
+                        );
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text("تم تحويل الرسالة بنجاح إلى: ${target.name} ✓"),
+                            backgroundColor: WadiqColors.success,
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // --- Multi-select Mode (Point 1.5 & 5: Up to 100 messages) ---
   void _toggleMessageSelection(String msgId) {
     setState(() {
       if (_selectedMessageIds.contains(msgId)) {
@@ -609,41 +737,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         }
       }
     });
-  }
-
-  void _forwardMessage(MessageModel msg) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF101622),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text("تحويل إلى محادثة أو قناة", style: WadiqTypography.titleLarge),
-            const SizedBox(height: 12),
-            ListTile(
-              leading: const Icon(Icons.chat_bubble_outline, color: WadiqColors.primaryAmber),
-              title: const Text("مجموعة نقاشات الطلاب", style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("تم تحويل الرسالة بنجاح! ↗️")));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.campaign_outlined, color: WadiqColors.primaryAmber),
-              title: const Text("قناة الذكاء الاصطناعي العامة", style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("تم تحويل الرسالة بنجاح! ↗️")));
-              },
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   void _addReaction(String msgId, String emoji) {
@@ -789,6 +882,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   PreferredSizeWidget _buildNormalAppBar() {
+    final isGrp = conv?.isGroup == true;
+    final isChan = widget.isChannel;
+    final dynamicSubtitle = isChan
+        ? (widget.subtitle.isNotEmpty ? widget.subtitle : "قناة أكاديمية")
+        : isGrp
+            ? "${conv?.memberUsernames.length ?? 5} أعضاء، 2 متصلين"
+            : "متصل الآن";
+
     return AppBar(
       titleSpacing: 0,
       title: _isSearching
@@ -816,7 +917,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   MaterialPageRoute(
                     builder: (context) => ChannelInfoScreen(
                       title: widget.title,
-                      subtitle: widget.subtitle,
+                      subtitle: dynamicSubtitle,
                       isChannel: widget.isChannel,
                       avatarChar: widget.avatarChar,
                       avatarUrl: widget.avatarUrl,
@@ -824,7 +925,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       username: _effectiveRecipientUsername,
                     ),
                   ),
-                );
+                ).then((res) {
+                  if (res == 'open_search') {
+                    setState(() => _isSearching = true);
+                  }
+                });
               },
               child: Row(
                 children: [
@@ -844,9 +949,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          widget.subtitle,
+                          dynamicSubtitle,
                           style: WadiqTypography.caption.copyWith(
-                            color: WadiqColors.success,
+                            color: isChan ? Colors.white54 : WadiqColors.success,
                             fontSize: 11,
                           ),
                         ),
@@ -1046,7 +1151,129 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     return _messages.where((m) => m.content.toLowerCase().contains(_searchQuery!.toLowerCase())).toList();
   }
 
-  // --- Message Item with Time, Views, Reactions & Share (Point 1.3) ---
+  // --- Telegram Style Quoted Reply Card (Point 29 & User Attachment) ---
+  Widget _buildQuotedReplyCard(MessageModel msg, bool isMe, dynamic theme) {
+    final senderName = msg.replyToSender ?? "مستخدم";
+    final snippet = msg.replyToSnippet ?? "";
+    final accent = isMe ? WadiqColors.primaryAmber : const Color(0xFF38BDF8);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.18),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 3.2,
+            height: 34,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  senderName,
+                  style: TextStyle(
+                    color: accent,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12.5,
+                    fontFamily: 'Cairo',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  snippet,
+                  style: TextStyle(
+                    color: isMe ? Colors.black87 : Colors.white70,
+                    fontSize: 11.5,
+                    fontFamily: 'Cairo',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- Voice Note Player with Play/Pause & Live Animated Waveform (Point 6) ---
+  Widget _buildVoiceMessageBubble(MessageModel msg, bool isMe) {
+    final isPlaying = _activePlayingVoiceId == msg.id;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onTap: () => _togglePlayVoice(msg),
+          child: CircleAvatar(
+            radius: 18,
+            backgroundColor: WadiqColors.primaryAmber,
+            child: Icon(
+              isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              color: Colors.black,
+              size: 22,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: List.generate(
+                  18,
+                  (i) {
+                    final barRatio = (i + 1) / 18.0;
+                    final isPassed = isPlaying && barRatio <= _voiceProgress;
+                    return Container(
+                      width: 3,
+                      height: (i % 3 == 0 ? 16.0 : (i % 2 == 0 ? 10.0 : 6.0)),
+                      margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                      decoration: BoxDecoration(
+                        color: isPassed
+                            ? Colors.white
+                            : (isMe ? Colors.black87 : WadiqColors.primaryAmber.withOpacity(0.6)),
+                        borderRadius: BorderRadius.circular(1.5),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                isPlaying
+                    ? "0:0${(_voiceProgress * 7).toInt()} / ${msg.voiceDuration ?? '0:07'}"
+                    : (msg.voiceDuration ?? "0:07"),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: isMe ? Colors.black54 : Colors.white60,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // --- Message Item with Time, Views, Reactions & Share (Point 1.3 & 31) ---
   Widget _buildMessageItem(MessageModel msg) {
     final bool isMe = msg.isMe;
     final bool isSelected = _selectedMessageIds.contains(msg.id);
@@ -1054,220 +1281,227 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final theme = settings.activeTheme;
     final double radius = settings.bubbleRadius;
     final double fontSize = settings.fontSize;
+    final bool isEmojiOnly = _isPureEmoji(msg.content);
 
     final reactions = _messageReactions[msg.id] ?? {'👍': 12, '❤️': 24, '🔥': 8};
+
+    final contentWidget = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Quoted Reply Preview Card (Point 29 & user screenshot)
+        if (msg.replyToSnippet != null || msg.replyToSender != null)
+          _buildQuotedReplyCard(msg, isMe, theme),
+
+        // Sender Username in Channels/Groups
+        if (!isMe && (widget.isChannel || (conv?.isGroup == true)))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              "@${msg.senderUsername}",
+              style: TextStyle(
+                fontSize: (fontSize - 4).clamp(10.0, 13.0),
+                color: theme.accentColor,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+
+        // Image Attachment Preview
+        if (msg.mediaType == 'image' && msg.mediaUrl != null)
+          GestureDetector(
+            onTap: () => _openImageDialog(msg.mediaUrl!),
+            child: Container(
+              height: 180,
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 6),
+              decoration: BoxDecoration(
+                color: Colors.black26,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white12),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildMediaImage(msg.mediaUrl!, height: 180, fit: BoxFit.cover),
+                  Positioned(
+                    bottom: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.zoom_in, color: Colors.white, size: 14),
+                          SizedBox(width: 4),
+                          Text("تكبير", style: TextStyle(color: Colors.white, fontSize: 11)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        // Voice Note Bubble or Text or Floating Pure Emojis (Point 31)
+        if (msg.isVoice)
+          _buildVoiceMessageBubble(msg, isMe)
+        else if (isEmojiOnly)
+          Text(
+            msg.content,
+            style: const TextStyle(fontSize: 34, height: 1.25),
+          )
+        else if (msg.content.length > 250)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280),
+            child: SingleChildScrollView(
+              child: Text(
+                msg.content,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  color: isMe ? theme.senderTextColor : theme.receiverTextColor,
+                  height: 1.38,
+                ),
+              ),
+            ),
+          )
+        else
+          Text(
+            msg.content,
+            style: TextStyle(
+              fontSize: fontSize,
+              color: isMe ? theme.senderTextColor : theme.receiverTextColor,
+              height: 1.38,
+            ),
+          ),
+
+        const SizedBox(height: 4),
+
+        // Reactions
+        if (!isEmojiOnly) ...[
+          Wrap(
+            spacing: 4,
+            children: reactions.entries.map((r) {
+              return InkWell(
+                onTap: () => _addReaction(msg.id, r.key),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF131D24),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white12, width: 0.6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(r.key, style: const TextStyle(fontSize: 12)),
+                      const SizedBox(width: 4),
+                      Text("${r.value}", style: const TextStyle(fontSize: 10, color: Colors.white70)),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 4),
+        ],
+
+        // Footer Row: Time, Views, Share
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (widget.isChannel) ...[
+              const Icon(Icons.remove_red_eye_outlined, size: 12, color: Colors.white38),
+              const SizedBox(width: 3),
+              const Text("245", style: TextStyle(fontSize: 10, color: Colors.white38)),
+              const SizedBox(width: 8),
+              Text("حسين •", style: const TextStyle(fontSize: 10, color: WadiqColors.primaryAmber)),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              msg.time,
+              style: TextStyle(
+                fontSize: 10,
+                color: isEmojiOnly ? Colors.white70 : (isMe ? Colors.black54 : Colors.white38),
+              ),
+            ),
+            if (isMe) ...[
+              const SizedBox(width: 4),
+              _buildStatusTick(msg.status),
+            ],
+            const SizedBox(width: 6),
+            GestureDetector(
+              onTap: () => _forwardMessage(msg),
+              child: const Icon(Icons.share_outlined, size: 14, color: Colors.white38),
+            ),
+          ],
+        ),
+      ],
+    );
 
     return GestureDetector(
       onLongPress: () => _toggleMessageSelection(msg.id),
       onTap: () {
         if (_isMultiSelectMode) {
           _toggleMessageSelection(msg.id);
-        } else if (widget.isChannel) {
+        } else {
+          // Open quick reaction bar and actions on single tap (Point 4)
           _showMessageActionMenu(msg);
         }
       },
       child: Container(
-        color: isSelected ? WadiqColors.primaryAmber.withValues(alpha: 0.15) : Colors.transparent,
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Align(
-          alignment: isMe ? Alignment.centerLeft : Alignment.centerRight,
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 2),
-            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: isMe ? theme.senderBubbleColor : theme.receiverBubbleColor,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(radius),
-                topRight: Radius.circular(radius),
-                bottomLeft: Radius.circular(isMe ? 3 : radius),
-                bottomRight: Radius.circular(isMe ? radius : 3),
+        width: double.infinity, // Full width selection highlight (Point 5)
+        color: isSelected ? WadiqColors.primaryAmber.withValues(alpha: 0.18) : Colors.transparent,
+        padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 8),
+        child: Row(
+          mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            // In groups, show avatar for other participants (Points 18 & 19)
+            if (!isMe && (conv?.isGroup == true)) ...[
+              WadiqAvatar(
+                avatarUrl: null,
+                fallbackInitial: msg.senderUsername.isNotEmpty ? msg.senderUsername.substring(0, 1) : "ع",
+                radius: 14,
               ),
-              border: Border.all(
-                color: isSelected ? WadiqColors.primaryAmber : (isMe ? theme.borderColor.withValues(alpha: 0.6) : WadiqColors.surfaceBorder),
-                width: isSelected ? 1.5 : (isMe ? 1.0 : 0.8),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Sender Username in Channels/Groups
-                if (!isMe && (widget.isChannel || (conv?.isGroup == true)))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      "@${msg.senderUsername}",
-                      style: TextStyle(
-                        fontSize: (fontSize - 4).clamp(10.0, 13.0),
-                        color: theme.accentColor,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-
-                // Image Attachment Preview
-                if (msg.mediaType == 'image' && msg.mediaUrl != null)
-                  GestureDetector(
-                    onTap: () => _openImageDialog(msg.mediaUrl!),
-                    child: Container(
-                      height: 180,
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 6),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: isEmojiOnly
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: contentWidget,
+                    )
+                  : Container(
+                      margin: const EdgeInsets.symmetric(vertical: 2),
+                      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: Colors.black26,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _buildMediaImage(msg.mediaUrl!, height: 180, fit: BoxFit.cover),
-                          Positioned(
-                            bottom: 6,
-                            right: 6,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: Colors.black54,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.zoom_in, color: Colors.white, size: 14),
-                                  SizedBox(width: 4),
-                                  Text("تكبير", style: TextStyle(color: Colors.white, fontSize: 11)),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                // Voice Note Bubble
-                if (msg.isVoice)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const CircleAvatar(
-                        radius: 17,
-                        backgroundColor: WadiqColors.primaryAmber,
-                        child: Icon(Icons.play_arrow_rounded, color: Colors.black, size: 22),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: List.generate(
-                                18,
-                                (i) => Container(
-                                  width: 3,
-                                  height: (i % 3 == 0 ? 16.0 : (i % 2 == 0 ? 10.0 : 6.0)),
-                                  margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                                  decoration: BoxDecoration(
-                                    color: isMe ? Colors.black87 : WadiqColors.primaryAmber,
-                                    borderRadius: BorderRadius.circular(1.5),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              msg.voiceDuration ?? "0:07",
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: isMe ? Colors.black54 : Colors.white60,
-                              ),
-                            ),
-                          ],
+                        color: isMe ? theme.senderBubbleColor : theme.receiverBubbleColor,
+                        borderRadius: BorderRadius.only(
+                          topLeft: Radius.circular(radius),
+                          topRight: Radius.circular(radius),
+                          bottomLeft: Radius.circular(isMe ? radius : 3),
+                          bottomRight: Radius.circular(isMe ? 3 : radius),
+                        ),
+                        border: Border.all(
+                          color: isSelected
+                              ? WadiqColors.primaryAmber
+                              : (isMe ? theme.borderColor.withValues(alpha: 0.6) : WadiqColors.surfaceBorder),
+                          width: isSelected ? 1.5 : (isMe ? 1.0 : 0.8),
                         ),
                       ),
-                    ],
-                  )
-                else
-                  Text(
-                    msg.content,
-                    style: TextStyle(
-                      fontSize: fontSize,
-                      color: isMe ? theme.senderTextColor : theme.receiverTextColor,
-                      height: 1.38,
+                      child: contentWidget,
                     ),
-                  ),
-
-                const SizedBox(height: 6),
-
-                // Reactions Row (Point 1.3)
-                Wrap(
-                  spacing: 4,
-                  children: reactions.entries.map((r) {
-                    return InkWell(
-                      onTap: () => _addReaction(msg.id, r.key),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF131D24),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: Colors.white12, width: 0.6),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(r.key, style: const TextStyle(fontSize: 12)),
-                            const SizedBox(width: 4),
-                            Text("${r.value}", style: const TextStyle(fontSize: 10, color: Colors.white70)),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-
-                const SizedBox(height: 6),
-
-                // Footer Row: Time, Views (👁️), Signed Admin, Share Button (Point 1.3)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // View count in channels
-                        if (widget.isChannel) ...[
-                          const Icon(Icons.remove_red_eye_outlined, size: 12, color: Colors.white38),
-                          const SizedBox(width: 3),
-                          const Text("245", style: TextStyle(fontSize: 10, color: Colors.white38)),
-                          const SizedBox(width: 8),
-                          // Signed admin name
-                          Text("حسين •", style: const TextStyle(fontSize: 10, color: WadiqColors.primaryAmber)),
-                          const SizedBox(width: 4),
-                        ],
-                        Text(
-                          msg.time,
-                          style: WadiqTypography.caption.copyWith(fontSize: 10, color: Colors.white38),
-                        ),
-                        if (isMe) ...[
-                          const SizedBox(width: 4),
-                          _buildStatusTick(msg.status),
-                        ],
-                      ],
-                    ),
-
-                    // Share button
-                    GestureDetector(
-                      onTap: () => _forwardMessage(msg),
-                      child: const Icon(Icons.share_outlined, size: 14, color: Colors.white38),
-                    ),
-                  ],
-                ),
-              ],
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -1354,7 +1588,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 controller: _textController,
                 style: const TextStyle(color: Colors.white, fontSize: 14),
                 decoration: InputDecoration(
-                  hintText: widget.isChannel ? "بث رسالة للمشتركين..." : "اكتب رسالة مشفرة...",
+                  hintText: widget.isChannel ? "بث رسالة..." : "الرسالة",
                   hintStyle: WadiqTypography.caption.copyWith(fontSize: 13),
                   border: InputBorder.none,
                   isDense: true,
