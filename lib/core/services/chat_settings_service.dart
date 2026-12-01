@@ -90,7 +90,7 @@ class ChatSettingsService extends ChangeNotifier {
     ChatFolderModel(id: 'all', name: 'الكل', includedChatIds: []),
     ChatFolderModel(id: 'academic', name: 'القنوات', includedChatIds: []),
     ChatFolderModel(id: 'groups', name: 'المجموعات', includedChatIds: []),
-    ChatFolderModel(id: 'direct', name: 'محادثات خاصة', includedChatIds: []),
+    ChatFolderModel(id: 'direct', name: 'الخاص', includedChatIds: []),
   ];
   List<ChatFolderModel> get folders => _folders;
 
@@ -247,6 +247,7 @@ class ChatSettingsService extends ChangeNotifier {
             _folders = list.map((e) => ChatFolderModel.fromMap(Map<String, dynamic>.from(e as Map))).toList();
             for (final f in _folders) {
               if (f.name == 'قنوات ودق') f.name = 'القنوات';
+              if (f.name == 'محادثات خاصة') f.name = 'الخاص';
             }
           }
         } catch (_) {}

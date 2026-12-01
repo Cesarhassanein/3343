@@ -1,70 +1,98 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
+import '../../../auth/presentation/screens/register_screen.dart';
 
 class WadiqBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTabSelected;
   final VoidCallback onCreatePressed;
+  final bool? isDarkMode;
 
   const WadiqBottomNavBar({
     super.key,
     required this.currentIndex,
     required this.onTabSelected,
     required this.onCreatePressed,
+    this.isDarkMode,
   });
+
+  bool _resolveDarkMode() {
+    if (isDarkMode != null) return isDarkMode!;
+    final uri = Uri.base;
+    if (uri.queryParameters.containsKey('theme')) {
+      return uri.queryParameters['theme'] != 'light';
+    }
+    return AuthSessionTheme.isDarkMode;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: WadiqColors.obsidianBlack.withValues(alpha: 0.95),
-        border: const Border(
-          top: BorderSide(color: WadiqColors.surfaceBorder, width: 0.8),
+    final dark = _resolveDarkMode();
+    final capsuleBg = dark ? const Color(0xFF132333) : Colors.white;
+    final borderColor = dark ? const Color(0xFF607777) : const Color(0xFF7B988B);
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        color: Colors.transparent,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          bottomInset > 0 ? bottomInset + 6 : 12,
         ),
-      ),
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).padding.bottom > 0
-            ? MediaQuery.of(context).padding.bottom
-            : 8,
-        top: 6,
-      ),
-      child: SizedBox(
-        height: 60,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            // Tab 1: Posts / Feed
-            _buildNavItem(
-              index: 0,
-              icon: Icons.home_rounded,
-              outlineIcon: Icons.home_outlined,
-              label: "منشورات",
-            ),
-            // Tab 2: Reels
-            _buildNavItem(
-              index: 1,
-              icon: Icons.play_arrow_rounded,
-              outlineIcon: Icons.play_arrow_outlined,
-              label: "الريلز",
-            ),
-            // Tab 3: Center Action Button (+)
-            _buildCenterActionButton(),
-            // Tab 4: Telegram / Chats
-            _buildNavItem(
-              index: 2,
-              icon: Icons.chat_bubble_rounded,
-              outlineIcon: Icons.chat_bubble_outline_rounded,
-              label: "المراسلات",
-            ),
-            // Tab 5: More
-            _buildNavItem(
-              index: 3,
-              icon: Icons.grid_view_rounded,
-              outlineIcon: Icons.grid_view_outlined,
-              label: "المزيد",
-            ),
-          ],
+        child: Container(
+          height: 62,
+          decoration: BoxDecoration(
+            color: capsuleBg,
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(color: borderColor, width: 1.15),
+            boxShadow: [
+              BoxShadow(
+                color: dark
+                    ? Colors.black.withValues(alpha: 0.25)
+                    : Colors.black.withValues(alpha: 0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildNavItem(
+                index: 0,
+                icon: Icons.home_rounded,
+                outlineIcon: Icons.home_outlined,
+                label: "منشورات",
+                dark: dark,
+              ),
+              _buildNavItem(
+                index: 1,
+                icon: Icons.play_arrow_rounded,
+                outlineIcon: Icons.play_arrow_outlined,
+                label: "الريلز",
+                dark: dark,
+              ),
+              _buildCenterActionButton(dark: dark),
+              _buildNavItem(
+                index: 2,
+                icon: Icons.chat_bubble_rounded,
+                outlineIcon: Icons.chat_bubble_outline_rounded,
+                label: "المراسلات",
+                dark: dark,
+              ),
+              _buildNavItem(
+                index: 3,
+                icon: Icons.grid_view_rounded,
+                outlineIcon: Icons.grid_view_outlined,
+                label: "المزيد",
+                dark: dark,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -75,14 +103,19 @@ class WadiqBottomNavBar extends StatelessWidget {
     required IconData icon,
     required IconData outlineIcon,
     required String label,
+    required bool dark,
     int? badgeCount,
   }) {
     final bool isSelected = currentIndex == index;
-    final Color itemColor = isSelected ? WadiqColors.primaryAmber : WadiqColors.textMuted;
+    final Color activeColor = dark ? Colors.white : const Color(0xFF111827);
+    final Color inactiveColor = dark ? const Color(0xFFC4D1DC) : const Color(0xFF374151);
+    final Color itemColor = isSelected ? activeColor : inactiveColor;
+    final Color badgeColor = dark ? const Color(0xFF8FB3A4) : const Color(0xFF628E7A);
 
     return Expanded(
       child: InkWell(
         onTap: () => onTabSelected(index),
+        borderRadius: BorderRadius.circular(24),
         splashColor: Colors.transparent,
         highlightColor: Colors.transparent,
         child: Column(
@@ -94,7 +127,7 @@ class WadiqBottomNavBar extends StatelessWidget {
               children: [
                 Icon(
                   isSelected ? icon : outlineIcon,
-                  size: 24,
+                  size: 23,
                   color: itemColor,
                 ),
                 if (badgeCount != null && badgeCount > 0)
@@ -103,8 +136,8 @@ class WadiqBottomNavBar extends StatelessWidget {
                     right: -7,
                     child: Container(
                       padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        color: WadiqColors.primaryAmber,
+                      decoration: BoxDecoration(
+                        color: badgeColor,
                         shape: BoxShape.circle,
                       ),
                       constraints: const BoxConstraints(
@@ -114,10 +147,10 @@ class WadiqBottomNavBar extends StatelessWidget {
                       child: Center(
                         child: Text(
                           badgeCount.toString(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: dark ? const Color(0xFF0D1B2A) : Colors.white,
                           ),
                         ),
                       ),
@@ -128,9 +161,11 @@ class WadiqBottomNavBar extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: WadiqTypography.caption.copyWith(
                 color: itemColor,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                 fontSize: 11,
               ),
             ),
@@ -140,33 +175,38 @@ class WadiqBottomNavBar extends StatelessWidget {
     );
   }
 
-  Widget _buildCenterActionButton() {
+  Widget _buildCenterActionButton({required bool dark}) {
+    final Color accentGreen = dark ? const Color(0xFFD6E2EC) : const Color(0xFF628E7A);
+
     return Expanded(
       child: Center(
         child: InkWell(
           onTap: onCreatePressed,
-          borderRadius: BorderRadius.circular(26),
-          child: Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              gradient: WadiqColors.amberGradient,
-              shape: BoxShape.circle,
-              boxShadow: const [
-                BoxShadow(
-                  color: WadiqColors.amberGlow,
-                  blurRadius: 16,
-                  spreadRadius: 1,
-                  offset: Offset(0, 3),
+          borderRadius: BorderRadius.circular(24),
+          child: dark
+              ? const SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: Icon(
+                    Icons.add_rounded,
+                    color: Color(0xFFD6E2EC),
+                    size: 28,
+                  ),
+                )
+              : Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: accentGreen, width: 1.25),
+                  ),
+                  child: Icon(
+                    Icons.add_rounded,
+                    color: accentGreen,
+                    size: 22,
+                  ),
                 ),
-              ],
-            ),
-            child: const Icon(
-              Icons.add_rounded,
-              color: Colors.white,
-              size: 28,
-            ),
-          ),
         ),
       ),
     );

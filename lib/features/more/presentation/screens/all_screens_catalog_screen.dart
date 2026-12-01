@@ -265,7 +265,10 @@ class AllScreensCatalogScreen extends StatelessWidget {
       {
         'category': '6. قسم المراسلات والمحادثات (Chat)',
         'screens': [
-          {'name': 'قائمة المحادثات والمجلدات', 'id': 'chat_list', 'builder': () => const ChatListScreen()},
+          {'name': 'قائمة المحادثات والمجلدات (ليلي 🌙)', 'id': 'chat_list', 'builder': () => const ChatListScreen(initialDarkMode: true)},
+          {'name': 'قائمة المحادثات والمجلدات (نهاري ☀️)', 'id': 'chat_list_light', 'builder': () => const ChatListScreen(initialDarkMode: false)},
+          {'name': 'قائمة المراسلات مع الشريط السفلي (ليلي 🌙)', 'id': 'main_shell_chats_dark', 'builder': () => const MainShellScreen(initialTabIndex: 2, initialDarkMode: true)},
+          {'name': 'قائمة المراسلات مع الشريط السفلي (نهاري ☀️)', 'id': 'main_shell_chats_light', 'builder': () => const MainShellScreen(initialTabIndex: 2, initialDarkMode: false)},
           {
             'name': 'غرفة الدردشة والبصمة الصوتية',
             'id': 'chat_room',
