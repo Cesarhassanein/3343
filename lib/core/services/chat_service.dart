@@ -6,10 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_config.dart';
 import 'auth_service.dart';
 import 'notification_service.dart';
-
-// ignore: avoid_web_libraries_in_flutter
-// conditional web import or JS interop
-import 'dart:html' as html if (dart.library.io) 'dart:io';
+import '../utils/web_platform_helper.dart';
 
 enum MessageStatus { sending, sent, delivered, read }
 
@@ -813,17 +810,7 @@ class ChatService {
 
   void _triggerWebNotification(String sender, String text) {
     if (kIsWeb) {
-      try {
-        if (html.Notification.permission == 'granted') {
-          html.Notification("رسالة جديدة من @$sender", body: text.isNotEmpty ? text : "أرسل لك ملفاً أو وسائط", icon: "/favicon.png");
-        } else if (html.Notification.permission != 'denied') {
-          html.Notification.requestPermission().then((permission) {
-            if (permission == 'granted') {
-              html.Notification("رسالة جديدة من @$sender", body: text.isNotEmpty ? text : "أرسل لك ملفاً أو وسائط", icon: "/favicon.png");
-            }
-          });
-        }
-      } catch (_) {}
+      triggerWebBrowserNotification(sender, text);
     }
   }
 

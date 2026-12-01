@@ -1,9 +1,7 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:html' as html if (dart.library.io) 'dart:io';
+import '../../../../core/utils/web_platform_helper.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_service.dart';
@@ -155,17 +153,7 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
           "URL:https://wadiq.app/u/$_realUsername\r\n"
           "END:VCARD\r\n";
 
-      if (kIsWeb) {
-        try {
-          final bytes = utf8.encode(vcard);
-          final blob = html.Blob([bytes], 'text/vcard');
-          final url = html.Url.createObjectUrlFromBlob(blob);
-          final anchor = html.AnchorElement(href: url)
-            ..setAttribute("download", "$_realUsername.vcf")
-            ..click();
-          html.Url.revokeObjectUrl(url);
-        } catch (_) {}
-      }
+      downloadVCardFileWeb(vcard, "$_realUsername.vcf");
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
