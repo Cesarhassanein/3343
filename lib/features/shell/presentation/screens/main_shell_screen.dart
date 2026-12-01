@@ -42,9 +42,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
     super.initState();
     final tabParam = int.tryParse(Uri.base.queryParameters['tab'] ?? '');
     _currentTabIndex = (tabParam ?? widget.initialTabIndex).clamp(0, 3);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      UpdateService.instance.checkForUpdate(context, silent: true);
-    });
+    if (Uri.base.queryParameters['overlay'] != '0') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        UpdateService.instance.checkForUpdate(context, silent: true);
+      });
+    }
   }
 
   void _onTabSelected(int index) {
