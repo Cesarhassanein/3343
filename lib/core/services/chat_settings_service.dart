@@ -166,6 +166,14 @@ class ChatSettingsService extends ChangeNotifier {
 
   static const List<Map<String, String>> presetWallpapers = [
     {
+      'id': 'wadiq_iraqi_heritage',
+      'title': 'تراث وادي الرافدين (الرسمية)',
+      'colors': '0xFF0A1624,0xFF0E202E',
+      'pattern': 'iraqi_asset',
+      'asset': 'assets/images/wadiq_iraqi_wallpaper.jpg',
+      'desc': 'نقوش سومرية وبابلية وتراثية عراقية رسمية لمنصة ودق'
+    },
+    {
       'id': 'tg_doodle_obsidian',
       'title': 'الظلام الماسي (دبابيس ورسومات)',
       'colors': '0xFF0D0E11,0xFF14171E',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/chat_wallpapers.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_service.dart';
@@ -593,13 +594,9 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
   Widget build(BuildContext context) {
     final list = _getTabFilteredList();
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: _bgColor,
-        body: SafeArea(
-          bottom: false,
-          child: Column(
+    final content = SafeArea(
+      bottom: false,
+      child: Column(
             children: [
               // Top Header: Title on right, (+ | edit) circles on left
               Padding(
@@ -723,7 +720,18 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
               ),
             ],
           ),
-        ),
+        );
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: _bgColor,
+        body: _isDarkMode
+            ? ChatWallpaperBackground(
+                patternOpacity: 0.35,
+                child: content,
+              )
+            : content,
       ),
     );
   }

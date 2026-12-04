@@ -215,8 +215,9 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen> {
             ),
             itemBuilder: (context, i) {
               final preset = ChatSettingsService.presetWallpapers[i];
-              final isSelected = currentWallpaper == preset['id'];
+              final isSelected = currentWallpaper == preset['id'] || (currentWallpaper == null && i == 0);
               final colors = preset['colors']!.split(',').map((c) => Color(int.parse(c.trim()))).toList();
+              final assetPath = preset['asset'];
 
               return InkWell(
                 onTap: () async {
@@ -227,11 +228,23 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen> {
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: colors,
-                    ),
+                    image: (assetPath != null && assetPath.isNotEmpty)
+                        ? DecorationImage(
+                            image: AssetImage(assetPath),
+                            fit: BoxFit.cover,
+                            colorFilter: ColorFilter.mode(
+                              Colors.black.withValues(alpha: 0.25),
+                              BlendMode.darken,
+                            ),
+                          )
+                        : null,
+                    gradient: (assetPath == null || assetPath.isEmpty)
+                        ? LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: colors,
+                          )
+                        : null,
                     border: Border.all(
                       color: isSelected ? WadiqColors.primaryAmber : WadiqColors.surfaceBorder,
                       width: isSelected ? 2.5 : 1.0,
@@ -254,12 +267,16 @@ class _ChatWallpaperScreenState extends State<ChatWallpaperScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            preset['title']!,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
+                          Expanded(
+                            child: Text(
+                              preset['title']!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5,
+                              ),
                             ),
                           ),
                           if (isSelected)

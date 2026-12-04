@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../chat/presentation/widgets/chat_wallpapers.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/auth_service.dart';
@@ -375,7 +376,9 @@ class _MoreScreenState extends State<MoreScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: ChatWallpaperBackground(
+        patternOpacity: 0.35,
+        child: RefreshIndicator(
         color: WadiqColors.primaryAmber,
         onRefresh: _loadStats,
         child: SingleChildScrollView(
@@ -737,6 +740,7 @@ class _MoreScreenState extends State<MoreScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

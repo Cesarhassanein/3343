@@ -806,82 +806,108 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
+  static const Color _glassBg = Color(0xFF132230);
+  static const Color _glassBorder = Color(0xFF5D8576);
+  static const Color _sageGreen = Color(0xFF6BA683);
+
   @override
   Widget build(BuildContext context) {
     final myUsername = AuthService.instance.currentUser.username;
     final conv = ChatService.instance.getConversationById(widget.conversationId);
     final bool canPost = conv == null || conv.canUserPost(myUsername);
 
-    return Scaffold(
-      backgroundColor: WadiqColors.obsidianBlack,
-      // Custom App Bar (Switches when Multi-Select active)
-      appBar: _isMultiSelectMode ? _buildMultiSelectAppBar() : _buildNormalAppBar(),
-      body: ChatWallpaperBackground(
-        child: Column(
-          children: [
-            // Pinned Message Header Banner (if any)
-            if (_pinnedMessage != null) _buildPinnedMessageBanner(),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0A1624),
+        body: ChatWallpaperBackground(
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                // Floating Glass Capsule Header (switches on Multi-Select)
+                _isMultiSelectMode ? _buildMultiSelectHeader() : _buildFloatingHeader(),
 
-            // Message List
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator(color: WadiqColors.primaryAmber))
-                  : _messages.isEmpty
-                      ? Center(
-                          child: Text(
-                            widget.isChannel
-                                ? "هذه القناة جديدة. لم يتم نشر أي رسائل أو ملازم بعد."
-                                : "لا توجد رسائل سابقة. ابدأ المحادثة الآن!",
-                            style: WadiqTypography.caption.copyWith(color: Colors.white54),
-                          ),
-                        )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          itemCount: _filteredMessages.length,
-                          itemBuilder: (context, index) {
-                            final msg = _filteredMessages[index];
-                            return _buildMessageItem(msg);
-                          },
-                        ),
-            ),
+                // Pinned Message Header Banner (if any)
+                if (_pinnedMessage != null) _buildPinnedMessageBanner(),
 
-            // Replying or Editing indicator banner
-            if (_replyingToMessage != null || _editingMessage != null) _buildIndicatorBanner(),
-
-            // Multi-Select Bottom Bar or Standard Composer
-            if (_isMultiSelectMode)
-              _buildMultiSelectBottomBar()
-            else if (canPost)
-              _buildComposer()
-            else
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                color: WadiqColors.cardSurface,
-                child: Center(
-                  child: Text(
-                    "القناة مخصصة للبث من قبل المالك والمشرفين فقط",
-                    style: WadiqTypography.caption.copyWith(color: WadiqColors.primaryAmber, fontWeight: FontWeight.bold),
-                  ),
+                // Message List
+                Expanded(
+                  child: _isLoading
+                      ? const Center(child: CircularProgressIndicator(color: _sageGreen))
+                      : _messages.isEmpty
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 24),
+                                child: Text(
+                                  widget.isChannel
+                                      ? "هذه القناة جديدة. لم يتم نشر أي رسائل أو ملازم بعد."
+                                      : "لا توجد رسائل سابقة. ابدأ المحادثة الآن!",
+                                  textAlign: TextAlign.center,
+                                  style: WadiqTypography.bodyLarge.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.92),
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w600,
+                                    shadows: const [
+                                      Shadow(color: Colors.black54, blurRadius: 8),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              controller: _scrollController,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              itemCount: _filteredMessages.length,
+                              itemBuilder: (context, index) {
+                                final msg = _filteredMessages[index];
+                                return _buildMessageItem(msg);
+                              },
+                            ),
                 ),
-              ),
 
-            // Emoji Picker Tray
-            if (_showEmojiPicker && !_isMultiSelectMode)
-              EmojiPickerTray(
-                onEmojiSelected: (emoji) {
-                  _textController.text = "${_textController.text}$emoji";
-                },
-                onClose: () => setState(() => _showEmojiPicker = false),
-              ),
-          ],
+                // Replying or Editing indicator banner
+                if (_replyingToMessage != null || _editingMessage != null) _buildIndicatorBanner(),
+
+                // Multi-Select Bottom Bar or Floating Capsule Composer
+                if (_isMultiSelectMode)
+                  _buildMultiSelectBottomBar()
+                else if (canPost)
+                  _buildComposer()
+                else
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: _glassBg.withValues(alpha: 0.88),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: _glassBorder, width: 1.1),
+                    ),
+                    child: Center(
+                      child: Text(
+                        "القناة مخصصة للبث من قبل المالك والمشرفين فقط",
+                        style: WadiqTypography.caption.copyWith(color: _sageGreen, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+
+                // Emoji Picker Tray
+                if (_showEmojiPicker && !_isMultiSelectMode)
+                  EmojiPickerTray(
+                    onEmojiSelected: (emoji) {
+                      _textController.text = "${_textController.text}$emoji";
+                    },
+                    onClose: () => setState(() => _showEmojiPicker = false),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  PreferredSizeWidget _buildNormalAppBar() {
+  Widget _buildFloatingHeader() {
     final isGrp = conv?.isGroup == true;
     final isChan = widget.isChannel;
     final dynamicSubtitle = isChan
@@ -890,160 +916,233 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             ? "${conv?.memberUsernames.length ?? 5} أعضاء، 2 متصلين"
             : "متصل الآن";
 
-    return AppBar(
-      titleSpacing: 0,
-      title: _isSearching
-          ? TextField(
-              autofocus: true,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
-              decoration: InputDecoration(
-                hintText: "ابحث في الرسائل...",
-                hintStyle: const TextStyle(color: WadiqColors.textMuted),
-                border: InputBorder.none,
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.close, size: 18, color: Colors.white70),
-                  onPressed: () => setState(() {
-                    _isSearching = false;
-                    _searchQuery = null;
-                  }),
-                ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Row(
+        children: [
+          // Circular Glass Back Button
+          GestureDetector(
+            onTap: () {
+              if (Navigator.canPop(context)) {
+                Navigator.pop(context);
+              }
+            },
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: _glassBg.withValues(alpha: 0.86),
+                shape: BoxShape.circle,
+                border: Border.all(color: _glassBorder, width: 1.15),
               ),
-              onChanged: (q) => setState(() => _searchQuery = q.trim()),
-            )
-          : InkWell(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => ChannelInfoScreen(
-                      title: widget.title,
-                      subtitle: dynamicSubtitle,
-                      isChannel: widget.isChannel,
-                      avatarChar: widget.avatarChar,
-                      avatarUrl: widget.avatarUrl,
-                      targetId: widget.conversationId,
-                      username: _effectiveRecipientUsername,
-                    ),
-                  ),
-                ).then((res) {
-                  if (res == 'open_search') {
-                    setState(() => _isSearching = true);
-                  }
-                });
-              },
-              child: Row(
-                children: [
-                  WadiqAvatar(
-                    avatarUrl: widget.avatarUrl,
-                    fallbackInitial: widget.avatarChar,
-                    radius: 18,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.title,
-                          style: WadiqTypography.titleMedium.copyWith(fontSize: 15),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          dynamicSubtitle,
-                          style: WadiqTypography.caption.copyWith(
-                            color: isChan ? Colors.white54 : WadiqColors.success,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
+              child: const Icon(Icons.arrow_forward_rounded, color: _sageGreen, size: 22),
+            ),
+          ),
+          const SizedBox(width: 8),
+
+          // Main Floating Glass Capsule Pill
+          Expanded(
+            child: Container(
+              height: 52,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: _glassBg.withValues(alpha: 0.86),
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: _glassBorder, width: 1.15),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
                   ),
                 ],
               ),
+              child: _isSearching
+                  ? Row(
+                      children: [
+                        const Icon(Icons.search_rounded, color: _sageGreen, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            autofocus: true,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            decoration: const InputDecoration(
+                              hintText: "ابحث في الرسائل...",
+                              hintStyle: TextStyle(color: Colors.white54, fontSize: 13),
+                              border: InputBorder.none,
+                              isDense: true,
+                            ),
+                            onChanged: (q) => setState(() => _searchQuery = q.trim()),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 18, color: Colors.white70),
+                          onPressed: () => setState(() {
+                            _isSearching = false;
+                            _searchQuery = null;
+                          }),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(22),
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => ChannelInfoScreen(
+                                    title: widget.title,
+                                    subtitle: dynamicSubtitle,
+                                    isChannel: widget.isChannel,
+                                    avatarChar: widget.avatarChar,
+                                    avatarUrl: widget.avatarUrl,
+                                    targetId: widget.conversationId,
+                                    username: _effectiveRecipientUsername,
+                                  ),
+                                ),
+                              ).then((res) {
+                                if (res == 'open_search') {
+                                  setState(() => _isSearching = true);
+                                }
+                              });
+                            },
+                            child: Row(
+                              children: [
+                                WadiqAvatar(
+                                  avatarUrl: widget.avatarUrl,
+                                  fallbackInitial: widget.avatarChar,
+                                  radius: 18,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        widget.title,
+                                        style: WadiqTypography.titleMedium.copyWith(
+                                          fontSize: 15,
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        dynamicSubtitle,
+                                        style: WadiqTypography.caption.copyWith(
+                                          color: isChan ? Colors.white60 : Colors.white70,
+                                          fontSize: 11,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (!widget.isChannel)
+                          IconButton(
+                            tooltip: "بدء اتصال",
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            onPressed: _openCallMenu,
+                            icon: const Icon(Icons.call_outlined, size: 21, color: _sageGreen),
+                          ),
+                        IconButton(
+                          tooltip: "خيارات",
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 34),
+                          onPressed: _showMoreMenu,
+                          icon: const Icon(Icons.more_vert_rounded, size: 21, color: _sageGreen),
+                        ),
+                      ],
+                    ),
             ),
-      actions: [
-        // 1.1 In Channels, NO call button!
-        // 1.2 In Private Chats, ONE Call button opening Audio/Video sheet!
-        if (!widget.isChannel && !_isSearching)
-          IconButton(
-            tooltip: "بدء اتصال",
-            onPressed: _openCallMenu,
-            icon: const Icon(Icons.call_rounded, size: 22, color: WadiqColors.primaryAmber),
           ),
-
-        IconButton(
-          tooltip: "خيارات",
-          onPressed: _showMoreMenu,
-          icon: const Icon(Icons.more_vert, size: 22),
-        ),
-        const SizedBox(width: 4),
-      ],
+        ],
+      ),
     );
   }
 
-  // Multi-Select Top Bar (Point 1.5)
-  PreferredSizeWidget _buildMultiSelectAppBar() {
-    return AppBar(
-      backgroundColor: const Color(0xFF131B26),
-      leading: IconButton(
-        icon: const Icon(Icons.close_rounded, color: Colors.white),
-        onPressed: () => setState(() {
-          _isMultiSelectMode = false;
-          _selectedMessageIds.clear();
-        }),
-      ),
-      title: Text(
-        "تم تحديد ${_selectedMessageIds.length} من 100",
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-      ),
-      actions: [
-        // Pen / Edit if exactly 1 message
-        if (_selectedMessageIds.length == 1)
-          IconButton(
-            tooltip: "تعديل",
-            icon: const Icon(Icons.edit_rounded, color: Colors.white),
-            onPressed: () {
-              final selId = _selectedMessageIds.first;
-              final msg = _messages.firstWhere((m) => m.id == selId);
-              setState(() {
+  // Multi-Select Top Floating Capsule (Point 1.5)
+  Widget _buildMultiSelectHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Container(
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: _glassBg.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: _glassBorder, width: 1.15),
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
+              onPressed: () => setState(() {
                 _isMultiSelectMode = false;
                 _selectedMessageIds.clear();
-                _editingMessage = msg;
-                _textController.text = msg.content;
-              });
-            },
-          ),
-        // Copy
-        IconButton(
-          tooltip: "نسخ",
-          icon: const Icon(Icons.copy_rounded, color: Colors.white),
-          onPressed: () {
-            final copiedTexts = _messages
-                .where((m) => _selectedMessageIds.contains(m.id))
-                .map((m) => m.content)
-                .join("\n\n");
-            Clipboard.setData(ClipboardData(text: copiedTexts));
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text("تم نسخ ${_selectedMessageIds.length} رسالة")),
-            );
-          },
+              }),
+            ),
+            Expanded(
+              child: Text(
+                "تم تحديد ${_selectedMessageIds.length} من 100",
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+              ),
+            ),
+            if (_selectedMessageIds.length == 1)
+              IconButton(
+                tooltip: "تعديل",
+                icon: const Icon(Icons.edit_rounded, color: _sageGreen),
+                onPressed: () {
+                  final selId = _selectedMessageIds.first;
+                  final msg = _messages.firstWhere((m) => m.id == selId);
+                  setState(() {
+                    _isMultiSelectMode = false;
+                    _selectedMessageIds.clear();
+                    _editingMessage = msg;
+                    _textController.text = msg.content;
+                  });
+                },
+              ),
+            IconButton(
+              tooltip: "نسخ",
+              icon: const Icon(Icons.copy_rounded, color: Colors.white),
+              onPressed: () {
+                final copiedTexts = _messages
+                    .where((m) => _selectedMessageIds.contains(m.id))
+                    .map((m) => m.content)
+                    .join("\n\n");
+                Clipboard.setData(ClipboardData(text: copiedTexts));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text("تم نسخ ${_selectedMessageIds.length} رسالة")),
+                );
+              },
+            ),
+            IconButton(
+              tooltip: "حذف",
+              icon: const Icon(Icons.delete_outline_rounded, color: WadiqColors.alert),
+              onPressed: () {
+                setState(() {
+                  _messages.removeWhere((m) => _selectedMessageIds.contains(m.id));
+                  _selectedMessageIds.clear();
+                  _isMultiSelectMode = false;
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("تم حذف الرسائل المحددة")),
+                );
+              },
+            ),
+          ],
         ),
-        // Delete
-        IconButton(
-          tooltip: "حذف",
-          icon: const Icon(Icons.delete_outline_rounded, color: WadiqColors.alert),
-          onPressed: () {
-            setState(() {
-              _messages.removeWhere((m) => _selectedMessageIds.contains(m.id));
-              _selectedMessageIds.clear();
-              _isMultiSelectMode = false;
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("تم حذف الرسائل المحددة")),
-            );
-          },
-        ),
-      ],
+      ),
     );
   }
 
@@ -1521,20 +1620,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  // --- Composer Input Bar (Point 1.2: Mute button in channels, Attachments, Voice, Emojis) ---
+  // --- Floating Glass Composer Input Bar (matching Iraqi theme design) ---
   Widget _buildComposer() {
     final bool hasText = _textController.text.trim().isNotEmpty;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Container(
-      decoration: const BoxDecoration(
-        color: WadiqColors.darkCharcoal,
-        border: Border(top: BorderSide(color: WadiqColors.surfaceBorder, width: 0.8)),
-      ),
+      color: Colors.transparent,
       padding: EdgeInsets.only(
-        left: 8,
-        right: 8,
-        top: 8,
-        bottom: MediaQuery.of(context).padding.bottom > 0 ? MediaQuery.of(context).padding.bottom : 10,
+        left: 10,
+        right: 10,
+        top: 6,
+        bottom: bottomInset > 0 ? bottomInset + 6 : 12,
       ),
       child: Row(
         children: [
@@ -1542,10 +1639,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           if (widget.isChannel)
             IconButton(
               tooltip: _isSilentBroadcast ? "إرسال بدون صوت (مكتوم)" : "إرسال مع إشعار صوتي",
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
               icon: Icon(
                 _isSilentBroadcast ? Icons.notifications_off_rounded : Icons.notifications_active_outlined,
-                color: _isSilentBroadcast ? WadiqColors.alert : WadiqColors.primaryAmber,
-                size: 22,
+                color: _isSilentBroadcast ? WadiqColors.alert : _sageGreen,
+                size: 21,
               ),
               onPressed: () {
                 setState(() => _isSilentBroadcast = !_isSilentBroadcast);
@@ -1560,57 +1659,74 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
           // 2. Attachment Menu Button (Point 1.7)
           IconButton(
-            icon: const Icon(Icons.attach_file_rounded, color: WadiqColors.textSecondary, size: 22),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+            icon: const Icon(Icons.attach_file_rounded, color: _sageGreen, size: 22),
             onPressed: _openAttachmentMenu,
           ),
 
           // 3. Emoji Picker Toggle (Point 1.6)
           IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
             icon: Icon(
               _showEmojiPicker ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined,
-              color: _showEmojiPicker ? WadiqColors.primaryAmber : WadiqColors.textSecondary,
+              color: _sageGreen,
               size: 22,
             ),
             onPressed: () => setState(() => _showEmojiPicker = !_showEmojiPicker),
           ),
 
-          // 4. Text Field
+          const SizedBox(width: 4),
+
+          // 4. Floating Glass Capsule Text Field
           Expanded(
             child: Container(
-              height: 42,
+              height: 44,
               decoration: BoxDecoration(
-                color: WadiqColors.elevatedSurface,
-                borderRadius: BorderRadius.circular(21),
-                border: Border.all(color: WadiqColors.surfaceBorder, width: 0.8),
+                color: _glassBg.withValues(alpha: 0.88),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: _glassBorder, width: 1.15),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: TextField(
-                controller: _textController,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: widget.isChannel ? "بث رسالة..." : "الرسالة",
-                  hintStyle: WadiqTypography.caption.copyWith(fontSize: 13),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Center(
+                child: TextField(
+                  controller: _textController,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: widget.isChannel ? "بث رسالة..." : "الرسالة",
+                    hintStyle: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  onSubmitted: (_) => _sendMessage(),
                 ),
-                onSubmitted: (_) => _sendMessage(),
               ),
             ),
           ),
           const SizedBox(width: 8),
 
-          // 5. Send or Voice Note Button
-          CircleAvatar(
-            backgroundColor: hasText ? WadiqColors.primaryAmber : WadiqColors.elevatedSurface,
-            radius: 20,
-            child: IconButton(
-              icon: Icon(
-                hasText ? Icons.send_rounded : Icons.mic_rounded,
-                color: hasText ? Colors.black : WadiqColors.primaryAmber,
-                size: 18,
+          // 5. Circular Glass Mic / Send Button
+          GestureDetector(
+            onTap: hasText ? _sendMessage : _recordAndSendVoiceMessage,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: hasText ? _sageGreen : _glassBg.withValues(alpha: 0.88),
+                shape: BoxShape.circle,
+                border: Border.all(color: hasText ? _sageGreen : _glassBorder, width: 1.15),
               ),
-              onPressed: hasText ? _sendMessage : _recordAndSendVoiceMessage,
+              child: Icon(
+                hasText ? Icons.send_rounded : Icons.mic_none_rounded,
+                color: hasText ? Colors.white : _sageGreen,
+                size: 21,
+              ),
             ),
           ),
         ],

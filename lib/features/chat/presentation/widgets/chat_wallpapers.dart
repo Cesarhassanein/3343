@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../../core/services/chat_settings_service.dart';
@@ -180,33 +181,60 @@ class TelegramDoodlePainter extends CustomPainter {
       oldDelegate.doodleColor != doodleColor || oldDelegate.patternType != patternType;
 }
 
-/// Widget that wraps any chat view with the active Telegram-style wallpaper
+/// Widget that wraps any app or chat view with the Iraqi heritage wallpaper or active preset
 class ChatWallpaperBackground extends StatelessWidget {
   final Widget child;
   final String? customWallpaper;
+  final double patternOpacity;
 
   const ChatWallpaperBackground({
     super.key,
     required this.child,
     this.customWallpaper,
+    this.patternOpacity = 1.0,
   });
 
   @override
   Widget build(BuildContext context) {
-    final wpKey = customWallpaper ?? ChatSettingsService.instance.wallpaper ?? 'tg_doodle_obsidian';
+    final wpKey = customWallpaper ?? ChatSettingsService.instance.wallpaper ?? 'wadiq_iraqi_heritage';
 
-    // Find in presets
+    // Support custom base64 gallery images
+    if (wpKey.startsWith('data:image')) {
+      try {
+        final comma = wpKey.indexOf(',');
+        final raw = comma != -1 ? wpKey.substring(comma + 1) : wpKey;
+        final bytes = base64Decode(raw);
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Opacity(
+                opacity: patternOpacity,
+                child: Image.memory(
+                  bytes,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF0A1624)),
+                ),
+              ),
+            ),
+            Positioned.fill(child: child),
+          ],
+        );
+      } catch (_) {}
+    }
+
+    // Find in presets (defaulting to Iraqi heritage wallpaper at index 0)
     final preset = ChatSettingsService.presetWallpapers.firstWhere(
       (p) => p['id'] == wpKey,
       orElse: () => ChatSettingsService.presetWallpapers[0],
     );
 
-    final colorsStr = preset['colors'] ?? '0xFF0D0E11,0xFF14171E';
+    final assetPath = preset['asset'];
+    final colorsStr = preset['colors'] ?? '0xFF0A1624,0xFF0E202E';
     final parts = colorsStr.split(',');
-    final c1 = Color(int.tryParse(parts[0].trim()) ?? 0xFF0D0E11);
-    final c2 = Color(int.tryParse(parts.length > 1 ? parts[1].trim() : parts[0].trim()) ?? 0xFF14171E);
+    final c1 = Color(int.tryParse(parts[0].trim()) ?? 0xFF0A1624);
+    final c2 = Color(int.tryParse(parts.length > 1 ? parts[1].trim() : parts[0].trim()) ?? 0xFF0E202E);
 
-    final doodleColor = Colors.white.withValues(alpha: 0.055);
+    final doodleColor = Colors.white.withValues(alpha: 0.055 * patternOpacity);
 
     return Stack(
       children: [
@@ -223,15 +251,30 @@ class ChatWallpaperBackground extends StatelessWidget {
           ),
         ),
 
-        // 2. Telegram Doodles Pattern Overlay
-        Positioned.fill(
-          child: CustomPaint(
-            painter: TelegramDoodlePainter(
-              doodleColor: doodleColor,
-              patternType: preset['pattern'] ?? 'doodles',
+        // 2. Iraqi Heritage Wallpaper Asset or Telegram Doodles Pattern Overlay
+        if (assetPath != null && assetPath.isNotEmpty)
+          Positioned.fill(
+            child: Opacity(
+              opacity: patternOpacity,
+              child: Image.asset(
+                assetPath,
+                fit: BoxFit.cover,
+                repeat: ImageRepeat.repeat,
+                errorBuilder: (_, __, ___) => CustomPaint(
+                  painter: TelegramDoodlePainter(doodleColor: doodleColor, patternType: 'doodles'),
+                ),
+              ),
+            ),
+          )
+        else
+          Positioned.fill(
+            child: CustomPaint(
+              painter: TelegramDoodlePainter(
+                doodleColor: doodleColor,
+                patternType: preset['pattern'] ?? 'doodles',
+              ),
             ),
           ),
-        ),
 
         // 3. Child Content
         Positioned.fill(child: child),
