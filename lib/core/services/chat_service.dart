@@ -1146,21 +1146,9 @@ class ChatService {
           'sender_username': currentUsername,
           'recipient_username': cleanRecipient,
           'content': 'تسجيل صوتي ($duration) [VOICE: $uploadedMediaUrl]',
-          'is_voice': true,
-          'voice_duration': duration,
           'created_at': now.toIso8601String(),
         });
-      } catch (_) {
-        try {
-          await client.from('messages').insert({
-            'conversation_id': conversationId,
-            'sender_username': currentUsername,
-            'recipient_username': cleanRecipient,
-            'content': 'تسجيل صوتي ($duration) [VOICE: $uploadedMediaUrl]',
-            'created_at': now.toIso8601String(),
-          });
-        } catch (_) {}
-      }
+      } catch (_) {}
     }
 
     return true;

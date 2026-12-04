@@ -1,19 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
-import 'package:record/record.dart';
-import 'package:audioplayers/audioplayers.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_service.dart';
 import '../../../../core/services/chat_settings_service.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/wadiq_api_service.dart';
-import '../../../../core/utils/voice_temp_path.dart';
+import '../../../../core/services/voice_audio_engine.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../moderation/presentation/widgets/moderation_report_dialog.dart';
 import 'channel_info_screen.dart';
@@ -88,49 +84,21 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   // Reactions state (locally tracked per message)
   final Map<String, Map<String, int>> _messageReactions = {};
 
-  // Real audio player state for voice notes
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  // Real audio engine for voice notes (Web MediaRecorder/AudioElement + Mobile record/audioplayers)
+  final VoiceAudioEngine _voiceEngine = VoiceAudioEngine();
   String? _activePlayingVoiceId;
   bool _isVoiceLoading = false;
   Duration _voicePosition = Duration.zero;
   Duration _voiceDuration = Duration.zero;
   double _voiceProgress = 0.0;
-  StreamSubscription<Duration>? _playerPosSub;
-  StreamSubscription<Duration>? _playerDurSub;
-  StreamSubscription<void>? _playerDoneSub;
 
   @override
   void initState() {
     super.initState();
     ChatSettingsService.instance.addListener(_onSettingsChanged);
-    _initAudioPlayer();
     _loadMessages();
     _subscribeToLiveMessages();
     _textController.addListener(() => setState(() {}));
-  }
-
-  void _initAudioPlayer() {
-    _playerPosSub = _audioPlayer.onPositionChanged.listen((pos) {
-      if (!mounted) return;
-      final totalMs = _voiceDuration.inMilliseconds;
-      setState(() {
-        _voicePosition = pos;
-        _voiceProgress = totalMs > 0 ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0) : 0.0;
-      });
-    });
-    _playerDurSub = _audioPlayer.onDurationChanged.listen((dur) {
-      if (!mounted) return;
-      setState(() => _voiceDuration = dur);
-    });
-    _playerDoneSub = _audioPlayer.onPlayerComplete.listen((_) {
-      if (!mounted) return;
-      setState(() {
-        _activePlayingVoiceId = null;
-        _voicePosition = Duration.zero;
-        _voiceProgress = 0.0;
-        _isVoiceLoading = false;
-      });
-    });
   }
 
   void _onSettingsChanged() {
@@ -139,10 +107,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   void dispose() {
-    _playerPosSub?.cancel();
-    _playerDurSub?.cancel();
-    _playerDoneSub?.cancel();
-    _audioPlayer.dispose();
+    _voiceEngine.dispose();
     ChatSettingsService.instance.removeListener(_onSettingsChanged);
     ChatService.instance.unsubscribe();
     _textController.dispose();
@@ -165,7 +130,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Future<void> _togglePlayVoice(MessageModel msg) async {
     if (_activePlayingVoiceId == msg.id) {
-      await _audioPlayer.stop();
+      await _voiceEngine.stopPlayback();
       if (!mounted) return;
       setState(() {
         _activePlayingVoiceId = null;
@@ -197,32 +162,47 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       _voiceProgress = 0.0;
     });
 
-    try {
-      await _audioPlayer.stop();
-      if (url.startsWith('data:audio')) {
-        final comma = url.indexOf(',');
-        final b64 = comma != -1 ? url.substring(comma + 1) : url;
-        final bytes = base64Decode(b64);
-        await _audioPlayer.play(BytesSource(bytes));
-      } else {
-        final fullUrl = WadiqApiService.instance.getMediaUrl(url);
-        await _audioPlayer.play(UrlSource(fullUrl));
-      }
-      if (mounted) setState(() => _isVoiceLoading = false);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _activePlayingVoiceId = null;
-        _isVoiceLoading = false;
-        _voiceProgress = 0.0;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تعذر تشغيل البصمة الصوتية: $e'),
-          backgroundColor: WadiqColors.alert,
-        ),
-      );
-    }
+    final playbackUrl = url.startsWith('data:audio') ? url : WadiqApiService.instance.getMediaUrl(url);
+    await _voiceEngine.play(
+      playbackUrl,
+      onDuration: (dur) {
+        if (!mounted) return;
+        setState(() => _voiceDuration = dur);
+      },
+      onPosition: (pos) {
+        if (!mounted) return;
+        final totalMs = _voiceDuration.inMilliseconds;
+        setState(() {
+          _isVoiceLoading = false;
+          _voicePosition = pos;
+          _voiceProgress = totalMs > 0 ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0) : 0.0;
+        });
+      },
+      onComplete: () {
+        if (!mounted) return;
+        setState(() {
+          _activePlayingVoiceId = null;
+          _isVoiceLoading = false;
+          _voicePosition = Duration.zero;
+          _voiceProgress = 0.0;
+        });
+      },
+      onError: (err) {
+        if (!mounted) return;
+        setState(() {
+          _activePlayingVoiceId = null;
+          _isVoiceLoading = false;
+          _voiceProgress = 0.0;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('تعذر تشغيل البصمة الصوتية: $err'),
+            backgroundColor: WadiqColors.alert,
+          ),
+        );
+      },
+    );
+    if (mounted) setState(() => _isVoiceLoading = false);
   }
 
   Future<void> _loadMessages() async {
@@ -441,38 +421,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   // --- Real Microphone Voice Recording & Upload to Telegram ---
   Future<void> _recordAndSendVoiceMessage() async {
-    final recorder = AudioRecorder();
-    bool hasPerm = false;
-    try {
-      hasPerm = await recorder.hasPermission();
-    } catch (_) {
-      hasPerm = false;
-    }
-
-    if (!hasPerm) {
-      await recorder.dispose();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى السماح بصلاحية الميكروفون لتسجيل بصمة صوتية حقيقية.'),
-          backgroundColor: WadiqColors.alert,
-        ),
-      );
-      return;
-    }
-
     int durationSeconds = 0;
     Timer? timer;
-    StreamSubscription<Amplitude>? ampSub;
     bool recordingStarted = false;
     bool isUploading = false;
     String? recordError;
     final List<double> waveBars = List<double>.filled(24, 0.15);
 
-    if (!mounted) {
-      await recorder.dispose();
-      return;
-    }
+    if (!mounted) return;
 
     showModalBottomSheet(
       context: context,
@@ -485,39 +441,27 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           if (!recordingStarted && recordError == null) {
             recordingStarted = true;
             Future.microtask(() async {
-              try {
-                final ext = kIsWeb ? 'webm' : 'm4a';
-                final path = await getVoiceRecordingPathImpl(ext);
-                await recorder.start(
-                  const RecordConfig(
-                    encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc,
-                    bitRate: 64000,
-                    sampleRate: 44100,
-                  ),
-                  path: path,
-                );
-                ampSub = recorder
-                    .onAmplitudeChanged(const Duration(milliseconds: 110))
-                    .listen((amp) {
+              final started = await _voiceEngine.startRecording(
+                onAmplitude: (level) {
                   if (!ctx.mounted) return;
-                  final level = ((amp.current + 50.0) / 50.0).clamp(0.12, 1.0);
                   setSheetState(() {
                     waveBars.removeAt(0);
                     waveBars.add(level);
                   });
+                },
+              );
+              if (!ctx.mounted) return;
+              if (!started) {
+                setSheetState(() {
+                  recordError = 'يرجى السماح بصلاحية الميكروفون أو توصيل مايكروفون لتسجيل بصمة صوتية.';
                 });
-                timer = Timer.periodic(const Duration(seconds: 1), (_) {
-                  if (ctx.mounted) {
-                    setSheetState(() => durationSeconds++);
-                  }
-                });
-              } catch (e) {
-                if (ctx.mounted) {
-                  setSheetState(() {
-                    recordError = 'تعذر تشغيل الميكروفون: $e';
-                  });
-                }
+                return;
               }
+              timer = Timer.periodic(const Duration(seconds: 1), (_) {
+                if (ctx.mounted) {
+                  setSheetState(() => durationSeconds++);
+                }
+              });
             });
           }
 
@@ -590,11 +534,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             ? null
                             : () async {
                                 timer?.cancel();
-                                await ampSub?.cancel();
-                                try {
-                                  await recorder.stop();
-                                } catch (_) {}
-                                await recorder.dispose();
+                                await _voiceEngine.cancelRecording();
                                 if (ctx.mounted) Navigator.pop(ctx);
                               },
                         child: const Text("إلغاء", style: TextStyle(color: Colors.white70)),
@@ -623,30 +563,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             : () async {
                                 setSheetState(() => isUploading = true);
                                 timer?.cancel();
-                                await ampSub?.cancel();
-                                Uint8List? audioBytes;
-                                try {
-                                  final recordedPath = await recorder.stop();
-                                  await recorder.dispose();
-                                  if (recordedPath != null && recordedPath.isNotEmpty) {
-                                    if (kIsWeb ||
-                                        recordedPath.startsWith('blob:') ||
-                                        recordedPath.startsWith('http')) {
-                                      final res = await http.get(Uri.parse(recordedPath));
-                                      if (res.statusCode == 200) {
-                                        audioBytes = res.bodyBytes;
-                                      }
-                                    } else {
-                                      audioBytes = await XFile(recordedPath).readAsBytes();
-                                    }
-                                  }
-                                } catch (_) {
-                                  try {
-                                    await recorder.dispose();
-                                  } catch (_) {}
-                                }
+                                final recorded = await _voiceEngine.stopRecording();
 
-                                if (audioBytes == null || audioBytes.isEmpty) {
+                                if (recorded == null || recorded.bytes.isEmpty) {
                                   if (ctx.mounted) Navigator.pop(ctx);
                                   if (mounted) {
                                     ScaffoldMessenger.of(this.context).showSnackBar(
@@ -660,14 +579,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                 }
 
                                 final durString = "$mins:$secs";
-                                final ext = kIsWeb ? 'webm' : 'm4a';
-                                final mime = kIsWeb ? 'audio/webm' : 'audio/mp4';
                                 final ok = await ChatService.instance.sendVoiceMessage(
                                   conversationId: widget.conversationId,
                                   duration: durString,
-                                  audioBytes: audioBytes,
-                                  fileName: 'voice_${DateTime.now().millisecondsSinceEpoch}.$ext',
-                                  mimeType: mime,
+                                  audioBytes: recorded.bytes,
+                                  fileName: 'voice_${DateTime.now().millisecondsSinceEpoch}.${recorded.extension}',
+                                  mimeType: recorded.mimeType,
                                   recipientUsername: _effectiveRecipientUsername,
                                 );
                                 if (ctx.mounted) Navigator.pop(ctx);
