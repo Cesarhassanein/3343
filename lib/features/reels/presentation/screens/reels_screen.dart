@@ -26,6 +26,8 @@ class ReelsScreen extends StatefulWidget {
 }
 
 class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin {
+  static const Color _wadiqGreen = Color(0xFF55A967);
+
   final PageController _pageController = PageController();
   List<ReelModel> _reels = [];
   bool _isLoading = true;
@@ -39,8 +41,9 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
   Duration _videoDuration = Duration.zero;
   bool _isScrubbing = false;
 
-  // Search
+  // Search & Inline Comment
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _inlineCommentController = TextEditingController();
   String _searchQuery = '';
 
   // Rotating disc animation controller
@@ -188,6 +191,7 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
     _discAnimationController.dispose();
     _pageController.dispose();
     _searchController.dispose();
+    _inlineCommentController.dispose();
     if (_isLandscapeFullscreen) {
       SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     }
@@ -1307,10 +1311,10 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                               Icon(
                                 isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                                 size: 14,
-                                color: isLiked ? Colors.redAccent : Colors.white60,
+                                color: isLiked ? _wadiqGreen : Colors.white60,
                               ),
                               const SizedBox(width: 4),
-                              Text("$likesCount", style: TextStyle(color: isLiked ? Colors.redAccent : Colors.white60, fontSize: 11)),
+                              Text("$likesCount", style: TextStyle(color: isLiked ? _wadiqGreen : Colors.white60, fontSize: 11)),
                             ],
                           ),
                         ),
@@ -1557,78 +1561,162 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
     );
   }
 
+  String _formatCount(int count) {
+    if (count >= 1000000) {
+      return '${(count / 1000000).toStringAsFixed(1)}m';
+    }
+    if (count >= 1000) {
+      return '${(count / 1000).toStringAsFixed(1)}k';
+    }
+    return count.toString();
+  }
+
+  Future<void> _submitInlineComment(ReelModel reel) async {
+    final text = _inlineCommentController.text.trim();
+    if (text.isEmpty) {
+      _showCommentsSheet(context, reel);
+      return;
+    }
+    _inlineCommentController.clear();
+    FocusScope.of(context).unfocus();
+    await ReelService.instance.addComment(reel, text);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("تم نشر تعليقك بنجاح"),
+        backgroundColor: _wadiqGreen,
+        duration: Duration(milliseconds: 1200),
+      ),
+    );
+  }
+
+  Widget _buildGlassCircleButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    double size = 40,
+    double iconSize = 20,
+    Color iconColor = Colors.white,
+    Color? fillColor,
+    Color? borderColor,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: fillColor ?? Colors.white.withValues(alpha: 0.14),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: borderColor ?? Colors.white.withValues(alpha: 0.25),
+            width: 1.0,
+          ),
+        ),
+        child: Icon(icon, color: iconColor, size: iconSize),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: Colors.black,
-        body: Center(
-          child: CircularProgressIndicator(color: WadiqColors.primaryAmber),
+      return Scaffold(
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFF0A2033),
+                Color(0xFF0F4558),
+                Color(0xFF136874),
+              ],
+            ),
+          ),
+          child: const Center(
+            child: CircularProgressIndicator(color: _wadiqGreen),
+          ),
         ),
       );
     }
 
     final displayed = _displayedReels;
+    final topPad = MediaQuery.of(context).padding.top;
+    final canPop = Navigator.canPop(context);
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: const Color(0xFF0A2033),
       body: Stack(
         children: [
           // 1. REELS PAGE VIEW OR EMPTY STATE
           if (displayed.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.video_library_outlined, size: 64, color: Colors.white38),
-                    const SizedBox(height: 16),
-                    Text(
-                      _selectedFilterIndex == 1
-                          ? "لم تنشر الحسابات التي تتابعها أي ريلز بعد 🎬"
-                          : (_searchQuery.isNotEmpty
-                              ? "لا توجد نتائج بحث مطابقة لـ '$_searchQuery'"
-                              : "لا توجد مقاطع ريلز معروضة حالياً."),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white70, fontSize: 15),
-                    ),
-                    const SizedBox(height: 20),
-                    if (_selectedFilterIndex == 1)
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: WadiqColors.primaryAmber,
-                          foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                        icon: const Icon(Icons.explore_rounded),
-                        label: const Text("العودة إلى الريلز العامة 🎬", style: TextStyle(fontWeight: FontWeight.bold)),
-                        onPressed: () {
-                          setState(() {
-                            _selectedFilterIndex = 0;
-                            _searchQuery = '';
-                          });
-                        },
-                      )
-                    else
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: WadiqColors.primaryAmber,
-                          foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                        icon: const Icon(Icons.video_call_rounded),
-                        label: const Text("أنشئ أول ريلز", style: TextStyle(fontWeight: FontWeight.bold)),
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
-                          ).then((_) => _loadReels());
-                        },
-                      ),
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFF0A2033),
+                    Color(0xFF0F4558),
+                    Color(0xFF136874),
                   ],
+                ),
+              ),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.video_library_outlined, size: 64, color: Colors.white54),
+                      const SizedBox(height: 16),
+                      Text(
+                        _selectedFilterIndex == 1
+                            ? "لم تنشر الحسابات التي تتابعها أي ريلز بعد 🎬"
+                            : (_searchQuery.isNotEmpty
+                                ? "لا توجد نتائج بحث مطابقة لـ '$_searchQuery'"
+                                : "لا توجد مقاطع ريلز معروضة حالياً."),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white70, fontSize: 15),
+                      ),
+                      const SizedBox(height: 20),
+                      if (_selectedFilterIndex == 1)
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _wadiqGreen,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                          ),
+                          icon: const Icon(Icons.explore_rounded),
+                          label: const Text("العودة إلى الريلز العامة", style: TextStyle(fontWeight: FontWeight.bold)),
+                          onPressed: () {
+                            setState(() {
+                              _selectedFilterIndex = 0;
+                              _searchQuery = '';
+                            });
+                          },
+                        )
+                      else
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _wadiqGreen,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                          ),
+                          icon: const Icon(Icons.video_call_rounded),
+                          label: const Text("أنشئ أول ريلز", style: TextStyle(fontWeight: FontWeight.bold)),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
+                            ).then((_) => _loadReels());
+                          },
+                        ),
+                    ],
+                  ),
                 ),
               ),
             )
@@ -1652,70 +1740,68 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               },
             ),
 
-          // 2. TOP FLOATING APP BAR (Search + Filters + Camera)
+          // 2. TOP GLASS FLOATING BAR (Back / Search + Filters + Camera)
           Positioned(
-            top: MediaQuery.of(context).padding.top + 8,
-            left: 12,
-            right: 12,
+            top: topPad + 10,
+            left: 14,
+            right: 14,
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Search Button (Requirement 1)
-                GestureDetector(
-                  onTap: _toggleSearch,
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Colors.black45,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.search_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-
-                Expanded(
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.black45,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _buildFilterPill("العام", 0),
-                          const SizedBox(width: 4),
-                          _buildFilterPill("أتابعهم", 1),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(width: 8),
-
-                // Create Reel button
-                GestureDetector(
+                // Left Glass Button (< Back or Search)
+                _buildGlassCircleButton(
+                  icon: canPop ? Icons.chevron_left_rounded : Icons.search_rounded,
+                  iconSize: canPop ? 26 : 20,
                   onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
-                    ).then((_) => _loadReels());
+                    if (canPop) {
+                      Navigator.pop(context);
+                    } else {
+                      _toggleSearch();
+                    }
                   },
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Colors.black45,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 20),
+                ),
+
+                // Center Glass Filter Pill
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1),
                   ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildFilterPill("العام", 0),
+                      const SizedBox(width: 4),
+                      _buildFilterPill("أتابعهم", 1),
+                    ],
+                  ),
+                ),
+
+                // Right Glass Actions (Search if pushed + Camera)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (canPop) ...[
+                      _buildGlassCircleButton(
+                        icon: Icons.search_rounded,
+                        iconSize: 20,
+                        onTap: _toggleSearch,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    _buildGlassCircleButton(
+                      icon: Icons.camera_alt_outlined,
+                      iconSize: 20,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
+                        ).then((_) => _loadReels());
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -1736,17 +1822,17 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
       borderRadius: BorderRadius.circular(20),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected ? WadiqColors.primaryAmber : Colors.transparent,
+          color: isSelected ? _wadiqGreen : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
           title,
           style: TextStyle(
-            color: isSelected ? Colors.black : Colors.white70,
+            color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.8),
             fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
           ),
         ),
       ),
@@ -1757,12 +1843,10 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
     final isCurrent = index == _currentIndex;
     final isCaptionExpanded = _expandedCaptions.contains(reel.id);
 
-    // Calculate real video progress (0.0 to 1.0)
     final totalMs = _videoDuration.inMilliseconds;
     final currentMs = _videoPosition.inMilliseconds;
     final progressVal = (totalMs > 0 && isCurrent) ? (currentMs / totalMs).clamp(0.0, 1.0) : 0.0;
 
-    // Check if video is wide (landscape)
     final isWide = _activeController != null && isCurrent && _activeController!.value.aspectRatio > 1.2;
 
     return GestureDetector(
@@ -1784,7 +1868,7 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
             onControllerReady: isCurrent ? _onControllerReady : null,
           ),
 
-          // Double Tap Pop Heart Animation (TikTok style)
+          // Double Tap Pop Heart Animation (Wadiq Green!)
           if (_showHeartAnimation && isCurrent)
             Positioned(
               left: _heartPosition.dx - 45,
@@ -1798,10 +1882,10 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                     scale: scale,
                     child: const Icon(
                       Icons.favorite_rounded,
-                      color: Color(0xFFFF2B54),
-                      size: 90,
+                      color: _wadiqGreen,
+                      size: 92,
                       shadows: [
-                        BoxShadow(color: Colors.black45, blurRadius: 16, spreadRadius: 4),
+                        BoxShadow(color: Colors.black45, blurRadius: 18, spreadRadius: 4),
                       ],
                     ),
                   );
@@ -1809,14 +1893,395 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               ),
             ),
 
-          // Gradient Overlay
+          // Soft Bottom Gradient Overlay
           Positioned.fill(
-            child: Container(
-              decoration: const BoxDecoration(gradient: WadiqColors.videoOverlayGradient),
+            child: IgnorePointer(
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.45, 0.78, 1.0],
+                    colors: [
+                      Colors.black.withValues(alpha: 0.25),
+                      Colors.transparent,
+                      const Color(0xFF0A2933).withValues(alpha: 0.45),
+                      const Color(0xFF08222B).withValues(alpha: 0.85),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
 
-          // 10. REAL PROGRESS BAR (Requirement 10 & 3: Real Video Duration Progress)
+          // Right-Side Curved Glass Action Dock (matching uploaded design)
+          Positioned(
+            right: 0,
+            bottom: 84,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF174452).withValues(alpha: 0.56),
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(30)),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 1.0),
+                  left: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 1.0),
+                  bottom: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 1.0),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    blurRadius: 16,
+                    offset: const Offset(-2, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Subtle vertical handle bar on the inner left edge of the dock
+                  Container(
+                    width: 3,
+                    height: 36,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildActionItem(
+                        icon: reel.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                        color: reel.isLiked ? _wadiqGreen : Colors.white,
+                        isHighlighted: reel.isLiked,
+                        highlightColor: _wadiqGreen,
+                        label: _formatCount(reel.likesCount),
+                        onTap: () => setState(() => ReelService.instance.toggleLike(reel)),
+                      ),
+                      const SizedBox(height: 14),
+                      _buildActionItem(
+                        icon: reel.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                        color: reel.isSaved ? _wadiqGreen : Colors.white,
+                        isHighlighted: reel.isSaved,
+                        highlightColor: _wadiqGreen,
+                        label: reel.isSaved ? "تم الحفظ" : "حفظ",
+                        onTap: () => _saveReel(reel),
+                      ),
+                      const SizedBox(height: 14),
+                      _buildActionItem(
+                        icon: Icons.chat_bubble_outline_rounded,
+                        color: Colors.white,
+                        label: _formatCount(reel.commentsCount),
+                        onTap: () => _showCommentsSheet(context, reel),
+                      ),
+                      const SizedBox(height: 14),
+                      _buildActionItem(
+                        icon: Icons.reply_rounded,
+                        color: Colors.white,
+                        label: "",
+                        onTap: () => _shareReel(reel),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Bottom-Left Creator Info, Caption & Audio Pill
+          Positioned(
+            left: 14,
+            right: 88,
+            bottom: 74,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isWide) ...[
+                  GestureDetector(
+                    onTap: _toggleLandscapeFullscreen,
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: _wadiqGreen, width: 1),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.fullscreen_rounded, size: 18, color: _wadiqGreen),
+                          const SizedBox(width: 6),
+                          Text(
+                            _isLandscapeFullscreen ? "الوضع العمودي" : "عرض كامل",
+                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+
+                // Creator Account Row (Avatar + @username + verified + Follow pill underneath)
+                GestureDetector(
+                  onTap: () => _openCreatorProfile(reel),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.5),
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF0E293D), Color(0xFF1E5D70)],
+                          ),
+                        ),
+                        child: ClipOval(
+                          child: (reel.creatorAvatarUrl != null && reel.creatorAvatarUrl!.isNotEmpty)
+                              ? Image.network(
+                                  WadiqApiService.instance.getMediaUrl(reel.creatorAvatarUrl!),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Center(
+                                    child: Text(
+                                      reel.creatorName.isNotEmpty ? reel.creatorName[0] : 'و',
+                                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 17),
+                                    ),
+                                  ),
+                                )
+                              : Center(
+                                  child: Text(
+                                    reel.creatorName.isNotEmpty ? reel.creatorName[0] : 'و',
+                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 17),
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    "@${reel.creatorUsername}",
+                                    style: WadiqTypography.titleMedium.copyWith(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (reel.isVerified) ...[
+                                  const SizedBox(width: 5),
+                                  const Icon(Icons.verified, size: 15, color: Color(0xFF4FB6FF)),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  PostService.instance.toggleFollowUser(reel.creatorUsername);
+                                  reel.isFollowing = PostService.instance.isUserFollowed(reel.creatorUsername);
+                                });
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: reel.isFollowing
+                                      ? _wadiqGreen.withValues(alpha: 0.35)
+                                      : Colors.white.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: reel.isFollowing
+                                        ? _wadiqGreen
+                                        : Colors.white.withValues(alpha: 0.3),
+                                    width: 0.9,
+                                  ),
+                                ),
+                                child: Text(
+                                  reel.isFollowing ? "متابع ✓" : "+ متابعة",
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // Expandable Caption
+                if (reel.caption != null && reel.caption!.isNotEmpty) ...[
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        if (isCaptionExpanded) {
+                          _expandedCaptions.remove(reel.id);
+                        } else {
+                          _expandedCaptions.add(reel.id);
+                        }
+                      });
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          reel.caption!,
+                          style: WadiqTypography.bodyLarge.copyWith(
+                            color: Colors.white.withValues(alpha: 0.95),
+                            fontSize: 13.5,
+                            height: 1.4,
+                          ),
+                          maxLines: isCaptionExpanded ? 10 : 2,
+                          overflow: isCaptionExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
+                        ),
+                        if (reel.caption!.length > 60)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              isCaptionExpanded ? "عرض أقل ▲" : "... عرض المزيد ▼",
+                              style: const TextStyle(color: _wadiqGreen, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
+                // Sound Glass Pill + Rotating Mini Disc
+                GestureDetector(
+                  onTap: () => _openSoundDetails(reel),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 0.9),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        RotationTransition(
+                          turns: _discAnimationController,
+                          child: const Icon(Icons.music_note_rounded, size: 15, color: Colors.white),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            reel.soundTitle,
+                            style: WadiqTypography.caption.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Bottom Inline Comment Input Bar + Circular Send Button
+          Positioned(
+            bottom: 14,
+            left: 14,
+            right: 14,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.26), width: 1.0),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      children: [
+                        GestureDetector(
+                          onTap: () => _showCommentsSheet(context, reel),
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              color: Colors.white,
+                              size: 15,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: _inlineCommentController,
+                            style: const TextStyle(color: Colors.white, fontSize: 13),
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: (_) => _submitInlineComment(reel),
+                            decoration: InputDecoration(
+                              hintText: "أضف تعليقاً...",
+                              hintStyle: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.72),
+                                fontSize: 13,
+                              ),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                GestureDetector(
+                  onTap: () => _submitInlineComment(reel),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1.0),
+                    ),
+                    child: const Icon(Icons.send_rounded, color: Colors.white, size: 19),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Thin Video Progress Scrubber at the very bottom
           Positioned(
             bottom: 0,
             left: 0,
@@ -1834,305 +2299,15 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               },
               onHorizontalDragEnd: (_) => setState(() => _isScrubbing = false),
               child: Container(
-                height: 12,
+                height: 8,
                 alignment: Alignment.bottomCenter,
                 child: LinearProgressIndicator(
                   value: progressVal,
                   backgroundColor: Colors.white24,
-                  valueColor: const AlwaysStoppedAnimation<Color>(WadiqColors.primaryAmber),
-                  minHeight: _isScrubbing ? 4.5 : 2.5,
+                  valueColor: const AlwaysStoppedAnimation<Color>(_wadiqGreen),
+                  minHeight: _isScrubbing ? 4.0 : 2.5,
                 ),
               ),
-            ),
-          ),
-
-          // Side Action Column (Likes, Comments, Save, Share)
-          Positioned(
-            left: 16,
-            bottom: 32,
-            child: Column(
-              children: [
-                _buildActionItem(
-                  icon: reel.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                  color: reel.isLiked ? Colors.redAccent : Colors.white,
-                  label: "${reel.likesCount}",
-                  onTap: () => setState(() => ReelService.instance.toggleLike(reel)),
-                ),
-                const SizedBox(height: 16),
-                _buildActionItem(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  color: Colors.white,
-                  label: "${reel.commentsCount}",
-                  onTap: () => _showCommentsSheet(context, reel),
-                ),
-                const SizedBox(height: 16),
-                // Platform Save Button (Requirement 3)
-                _buildActionItem(
-                  icon: reel.isSaved ? Icons.bookmark_added_rounded : Icons.bookmark_border_rounded,
-                  color: reel.isSaved ? WadiqColors.primaryAmber : Colors.white,
-                  label: reel.isSaved ? "تم الحفظ" : "حفظ",
-                  onTap: () => _saveReel(reel),
-                ),
-                const SizedBox(height: 16),
-                // Advanced Share Button (Requirement 4)
-                _buildActionItem(
-                  icon: Icons.share_rounded,
-                  color: Colors.white,
-                  label: "مشاركة",
-                  onTap: () => _shareReel(reel),
-                ),
-                const SizedBox(height: 20),
-
-                // 5. ROTATING MUSIC DISC WITH CREATOR AVATAR (Requirement 5)
-                GestureDetector(
-                  onTap: () => _openSoundDetails(reel),
-                  child: RotationTransition(
-                    turns: _discAnimationController,
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.black,
-                        border: Border.all(color: Colors.white30, width: 2),
-                        boxShadow: const [
-                          BoxShadow(color: Colors.black54, blurRadius: 8, spreadRadius: 2),
-                        ],
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          // Vinyl grooves simulation
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white12, width: 1.5),
-                            ),
-                          ),
-                          // Creator mini avatar inside vinyl
-                          ClipOval(
-                            child: SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: (reel.creatorAvatarUrl != null && reel.creatorAvatarUrl!.isNotEmpty)
-                                  ? Image.network(
-                                      WadiqApiService.instance.getMediaUrl(reel.creatorAvatarUrl!),
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded, size: 14, color: WadiqColors.primaryAmber),
-                                    )
-                                  : const Icon(Icons.music_note_rounded, size: 14, color: WadiqColors.primaryAmber),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Bottom Creator Info, Caption & Landscape Toggle
-          Positioned(
-            right: 16,
-            left: 92,
-            bottom: 24,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 6. Landscape Fullscreen Button (Requirement 6)
-                if (isWide) ...[
-                  GestureDetector(
-                    onTap: _toggleLandscapeFullscreen,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: WadiqColors.primaryAmber, width: 1),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.fullscreen_rounded, size: 18, color: WadiqColors.primaryAmber),
-                          const SizedBox(width: 6),
-                          Text(
-                            _isLandscapeFullscreen ? "الوضع العمودي ⛶" : "عرض كامل ⛶",
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-
-                // Creator Account Row
-                GestureDetector(
-                  onTap: () => _openCreatorProfile(reel),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Avatar
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: WadiqColors.primaryAmber, width: 1.5),
-                        ),
-                        child: ClipOval(
-                          child: (reel.creatorAvatarUrl != null && reel.creatorAvatarUrl!.isNotEmpty)
-                              ? Image.network(
-                                  WadiqApiService.instance.getMediaUrl(reel.creatorAvatarUrl!),
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Center(
-                                    child: Text(
-                                      reel.creatorName.isNotEmpty ? reel.creatorName[0] : 'و',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 16),
-                                    ),
-                                  ),
-                                )
-                              : Center(
-                                  child: Text(
-                                    reel.creatorName.isNotEmpty ? reel.creatorName[0] : 'و',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 16),
-                                  ),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    reel.creatorName,
-                                    style: WadiqTypography.titleMedium.copyWith(color: Colors.white, fontSize: 14),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                if (reel.isVerified) ...[
-                                  const SizedBox(width: 4),
-                                  const Icon(Icons.verified, size: 14, color: WadiqColors.primaryAmber),
-                                ],
-                                const SizedBox(width: 8),
-                                if (!reel.isFollowing)
-                                  GestureDetector(
-                                    onTap: () {
-                                      setState(() {
-                                        PostService.instance.toggleFollowUser(reel.creatorUsername);
-                                        reel.isFollowing = PostService.instance.isUserFollowed(reel.creatorUsername);
-                                      });
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: WadiqColors.primaryAmber,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: const Text(
-                                        "+ متابعة",
-                                        style: TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white24,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: const Text(
-                                      "متابع ✓",
-                                      style: TextStyle(color: Colors.white, fontSize: 10),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            Text(
-                              "@${reel.creatorUsername} • ${reel.timeAgo}",
-                              style: WadiqTypography.caption.copyWith(color: Colors.white70, fontSize: 11),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // 8. EXPANDABLE CAPTION (Requirement 8)
-                if (reel.caption != null && reel.caption!.isNotEmpty) ...[
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        if (isCaptionExpanded) {
-                          _expandedCaptions.remove(reel.id);
-                        } else {
-                          _expandedCaptions.add(reel.id);
-                        }
-                      });
-                    },
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          reel.caption!,
-                          style: WadiqTypography.bodyLarge.copyWith(color: Colors.white, fontSize: 13, height: 1.4),
-                          maxLines: isCaptionExpanded ? 10 : 2,
-                          overflow: isCaptionExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
-                        ),
-                        if (reel.caption!.length > 60)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              isCaptionExpanded ? "عرض أقل ▲" : "... عرض المزيد ▼",
-                              style: const TextStyle(color: WadiqColors.primaryAmber, fontSize: 11, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-
-                // Sound Pill
-                GestureDetector(
-                  onTap: () => _openSoundDetails(reel),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.black45,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white24, width: 0.8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.music_note_rounded, size: 14, color: WadiqColors.primaryAmber),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            reel.soundTitle,
-                            style: WadiqTypography.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
         ],
@@ -2145,24 +2320,43 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
     required Color color,
     required String label,
     required VoidCallback onTap,
+    bool isHighlighted = false,
+    Color highlightColor = _wadiqGreen,
   }) {
     return GestureDetector(
       onTap: onTap,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.45),
+              color: isHighlighted
+                  ? highlightColor.withValues(alpha: 0.24)
+                  : Colors.white.withValues(alpha: 0.16),
               shape: BoxShape.circle,
+              border: Border.all(
+                color: isHighlighted
+                    ? highlightColor
+                    : Colors.white.withValues(alpha: 0.22),
+                width: 1.0,
+              ),
             ),
-            child: Icon(icon, color: color, size: 28),
+            child: Icon(icon, color: color, size: 22),
           ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-          ),
+          if (label.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: isHighlighted ? highlightColor : Colors.white.withValues(alpha: 0.92),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
-import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/services/wadiq_api_service.dart';
 
 class ReelVideoPlayerWidget extends StatefulWidget {
@@ -225,11 +224,21 @@ class _ReelVideoPlayerWidgetState extends State<ReelVideoPlayerWidget> {
 
     if (!_isInitialized || _controller == null) {
       return Container(
-        color: const Color(0xFF111111),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF0A2033),
+              Color(0xFF0F4558),
+              Color(0xFF136874),
+            ],
+          ),
+        ),
         child: const Center(
           child: CircularProgressIndicator(
             strokeWidth: 2.5,
-            color: WadiqColors.primaryAmber,
+            color: Color(0xFF55A967),
           ),
         ),
       );
