@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import '../../../chat/presentation/widgets/chat_wallpapers.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
@@ -1028,15 +1027,12 @@ class _FeedScreenState extends State<FeedScreen> with SingleTickerProviderStateM
           ],
         ),
       ),
-      body: ChatWallpaperBackground(
-        patternOpacity: 0.35,
-        child: TabBarView(
-          controller: _tabController,
-          children: [
-            _buildPostsList(isFollowingOnly: false),
-            _buildPostsList(isFollowingOnly: true),
-          ],
-        ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildPostsList(isFollowingOnly: false),
+          _buildPostsList(isFollowingOnly: true),
+        ],
       ),
     );
   }

@@ -1,4 +1,5 @@
 const url = require('url');
+const fs = require('fs');
 const path = require('path');
 const mediaManager = require('../media/media_manager');
 const agoraService = require('../agora/agora_service');
@@ -9,6 +10,26 @@ const tokenManager = require('../auth/token_manager');
 const socialManager = require('../social/social_manager');
 const supabaseAdmin = require('../database/supabase_admin');
 const config = require('../config');
+
+// Persistent chat & message backup store (survives logout/login across sessions)
+const CHAT_STORE_PATH = path.join(config.cache.dir, 'wadiq_chats_backup.json');
+const _chatStore = { conversations: {}, messages: {} };
+try {
+  if (fs.existsSync(CHAT_STORE_PATH)) {
+    const raw = JSON.parse(fs.readFileSync(CHAT_STORE_PATH, 'utf8'));
+    if (raw && typeof raw === 'object') {
+      _chatStore.conversations = raw.conversations || {};
+      _chatStore.messages = raw.messages || {};
+    }
+  }
+} catch (_) {}
+
+function _saveChatStore() {
+  try {
+    fs.mkdirSync(path.dirname(CHAT_STORE_PATH), { recursive: true });
+    fs.writeFileSync(CHAT_STORE_PATH, JSON.stringify(_chatStore));
+  } catch (_) {}
+}
 
 // Helper to read JSON body (compatible with both raw HTTP streams and Vercel/Express parsed bodies)
 function readJsonBody(req) {
@@ -401,17 +422,68 @@ class ApiRouter {
           actor: body.actor || 'system',
           data: body.payload || {},
         }, null, 2);
-        const text = `📦 [${summary}]\n\`\`\`json\n${payloadJson.slice(0, 3600)}\n\`\`\``;
+        // Plain UTF-8 text (avoids Markdown underscore parsing errors in usernames/URLs)
+        const text = `📦 [${summary}]\n👤 ${body.actor || 'system'}\n${payloadJson.slice(0, 3600)}`;
         try {
           const sent = await telegramService.callApi('sendMessage', {
             chat_id: chatId,
             text,
-            parse_mode: 'Markdown',
           });
           sendJson(res, 200, { ok: true, channelKey, chatId, messageId: sent.message_id || null });
         } catch (err) {
           sendJson(res, 500, { ok: false, error: err.message });
         }
+        return true;
+      }
+
+      // 7c. Persistent User Chats & Messages Backup (survives logout/login)
+      if (pathname === '/api/storage/user-chats' && method === 'GET') {
+        const uname = (parsedUrl.query.username || '').toString().replace(/^@/, '').trim().toLowerCase();
+        const convs = Object.values(_chatStore.conversations).filter((c) => {
+          if (!uname) return true;
+          const id = (c.id || '').toLowerCase();
+          const owner = (c.owner_username || '').toLowerCase();
+          const target = (c.username || '').toLowerCase();
+          const members = Array.isArray(c.member_usernames) ? c.member_usernames.map(m => String(m).toLowerCase()) : [];
+          return c.is_channel || id.includes(uname) || owner === uname || target === uname || members.includes(uname);
+        });
+        sendJson(res, 200, { ok: true, conversations: convs });
+        return true;
+      }
+
+      if (pathname === '/api/storage/user-chats' && method === 'POST') {
+        const body = await readJsonBody(req);
+        if (body && body.id) {
+          _chatStore.conversations[body.id] = {
+            ...(_chatStore.conversations[body.id] || {}),
+            ...body,
+            updated_at: new Date().toISOString(),
+          };
+          _saveChatStore();
+        }
+        sendJson(res, 200, { ok: true });
+        return true;
+      }
+
+      if (pathname === '/api/storage/chat-messages' && method === 'GET') {
+        const convId = (parsedUrl.query.conversationId || '').toString().trim();
+        const msgs = convId ? (_chatStore.messages[convId] || []) : [];
+        sendJson(res, 200, { ok: true, messages: msgs });
+        return true;
+      }
+
+      if (pathname === '/api/storage/chat-messages' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const convId = (body.conversation_id || body.conversationId || '').toString().trim();
+        if (convId) {
+          if (!_chatStore.messages[convId]) _chatStore.messages[convId] = [];
+          const list = _chatStore.messages[convId];
+          if (!list.some(m => m.id === body.id)) {
+            list.push(body);
+          }
+          _saveChatStore();
+        }
+        sendJson(res, 200, { ok: true });
         return true;
       }
 

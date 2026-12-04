@@ -49,14 +49,22 @@ class WadiqApiService {
       } else if (kIsWeb) {
         try {
           final origin = Uri.base.origin;
-          // Never use localhost or dev port as backend API proxy
-          if (origin.isNotEmpty &&
-              !origin.startsWith('file:') &&
-              origin != 'null' &&
-              !origin.contains('localhost') &&
-              !origin.contains('127.0.0.1') &&
-              !origin.contains(':8080')) {
-            _baseUrl = origin;
+          if (origin.isNotEmpty && !origin.startsWith('file:') && origin != 'null') {
+            if (origin.contains('localhost') || origin.contains('127.0.0.1') || origin.contains(':8080')) {
+              // Probe local Node backend server (server.js) before falling back to production
+              bool localApiOk = false;
+              try {
+                final probe = await http
+                    .get(Uri.parse('$origin/api/health'))
+                    .timeout(const Duration(seconds: 2));
+                if (probe.statusCode == 200 && probe.body.contains('"status"')) {
+                  localApiOk = true;
+                }
+              } catch (_) {}
+              _baseUrl = localApiOk ? origin : defaultProductionBackendUrl;
+            } else {
+              _baseUrl = origin;
+            }
           } else {
             _baseUrl = defaultProductionBackendUrl;
           }
@@ -566,6 +574,62 @@ class WadiqApiService {
       return res.statusCode == 200;
     } catch (_) {}
     return false;
+  }
+
+  Future<bool> saveUserChatToBackend(Map<String, dynamic> chatMap) async {
+    try {
+      final res = await http.post(
+        Uri.parse(_url('/api/storage/user-chats')),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(chatMap),
+      ).timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchUserChatsFromBackend(String username) async {
+    try {
+      final clean = Uri.encodeComponent(username.replaceAll('@', '').trim().toLowerCase());
+      final res = await http
+          .get(Uri.parse(_url('/api/storage/user-chats?username=$clean')))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        if (json['conversations'] is List) {
+          return (json['conversations'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        }
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<bool> saveChatMessageToBackend(Map<String, dynamic> msgMap) async {
+    try {
+      final res = await http.post(
+        Uri.parse(_url('/api/storage/chat-messages')),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(msgMap),
+      ).timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchChatMessagesFromBackend(String conversationId) async {
+    try {
+      final clean = Uri.encodeComponent(conversationId);
+      final res = await http
+          .get(Uri.parse(_url('/api/storage/chat-messages?conversationId=$clean')))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        if (json['messages'] is List) {
+          return (json['messages'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        }
+      }
+    } catch (_) {}
+    return [];
   }
 
   Future<Map<String, dynamic>?> checkAppVersion() async {

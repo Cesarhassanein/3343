@@ -5,6 +5,7 @@ import 'supabase_config.dart';
 import 'auth_service.dart';
 import 'notification_service.dart';
 import 'wadiq_api_service.dart';
+import 'chat_service.dart';
 
 class ReelModel {
   final String id;
@@ -191,6 +192,12 @@ class ReelService {
     }
 
     await _saveSavedReels();
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.savedItems,
+      summary: 'حفظ مقطع ريلز',
+      actor: user.username,
+      payload: {'type': 'reel', 'reelId': reel.id, 'collection': targetCollection},
+    );
 
     // Notify reel creator
     try {
@@ -226,6 +233,13 @@ class ReelService {
     await _saveSavedReels();
 
     final user = AuthService.instance.currentUser;
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.savedItems,
+      summary: 'إزالة ريلز من المحفوظات',
+      actor: user.username,
+      payload: {'type': 'reel', 'reelId': reelId, 'saved': false},
+    );
+
     final client = SupabaseConfig.client;
     if (client != null && user.id.isNotEmpty) {
       try {
@@ -243,6 +257,12 @@ class ReelService {
     }
     _savedReelIds.add(reelId);
     await _saveSavedReels();
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.savedItems,
+      summary: 'إضافة ريلز إلى مجموعة ($collectionName)',
+      actor: AuthService.instance.currentUser.username,
+      payload: {'type': 'reel', 'reelId': reelId, 'collection': collectionName},
+    );
   }
 
   List<String> getCollectionsForReel(String reelId) {
@@ -423,6 +443,18 @@ class ReelService {
     );
 
     _localReels.insert(0, newReel);
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.reelsVideos,
+      summary: 'فيديو ريلز جديد',
+      actor: user.username,
+      payload: {'id': newReel.id, 'videoUrl': videoUrl.trim(), 'caption': caption?.trim()},
+    );
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.reelsAudio,
+      summary: 'صوت ريلز: $soundTitle',
+      actor: user.username,
+      payload: {'reelId': newReel.id, 'soundTitle': soundTitle},
+    );
 
     final client = SupabaseConfig.client;
     if (client != null) {
@@ -471,6 +503,12 @@ class ReelService {
     }
 
     _saveLikedReels();
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.reelsLikesAndViews,
+      summary: reel.isLiked ? 'إعجاب بريلز' : 'إلغاء إعجاب بريلز',
+      actor: AuthService.instance.currentUser.username,
+      payload: {'reelId': reel.id, 'liked': reel.isLiked, 'likesCount': reel.likesCount},
+    );
 
     final client = SupabaseConfig.client;
     if (client != null) {
@@ -597,7 +635,19 @@ class ReelService {
 
     reel.commentsCount += 1;
 
-    // Save to persistent backend API
+    // Save to persistent backend API & Telegram Channel #16 (reelsComments)
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.reelsComments,
+      summary: 'تعليق جديد على ريلز',
+      actor: user.username,
+      payload: {
+        'reelId': reel.id,
+        'commentId': commentId,
+        'author': user.username,
+        'comment': cleanComment,
+        'replyToUser': replyToUser,
+      },
+    );
     try {
       await WadiqApiService.instance.addPostComment(
         reel.id,
@@ -676,5 +726,16 @@ class ReelService {
         }
       }
     }
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.reelsCommentReactions,
+      summary: isDislike ? 'عدم إعجاب بتعليق ريلز' : 'إعجاب بتعليق ريلز',
+      actor: AuthService.instance.currentUser.username,
+      payload: {
+        'commentId': comment['id'],
+        'isDislike': isDislike,
+        'likesCount': comment['likesCount'],
+        'dislikesCount': comment['dislikesCount'],
+      },
+    );
   }
 }

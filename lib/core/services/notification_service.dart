@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'auth_service.dart';
 import 'wadiq_api_service.dart';
+import 'chat_service.dart';
 
 class WadiqNotification {
   final String id;
@@ -165,7 +166,7 @@ class NotificationService {
     // Do not notify self
     if (cleanTarget.isEmpty || cleanTarget == myUsername) return;
 
-    // Send to backend store
+    // Send to backend store & Telegram Channel #38 (notifications)
     WadiqApiService.instance.sendNotification(
       targetUsername: cleanTarget,
       type: type,
@@ -173,6 +174,19 @@ class NotificationService {
       body: body,
       targetType: targetType,
       targetId: targetId,
+    );
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.notifications,
+      summary: 'إشعار إلى @$cleanTarget: $title',
+      actor: myUsername,
+      payload: {
+        'targetUsername': cleanTarget,
+        'type': type,
+        'title': title,
+        'body': body,
+        'targetType': targetType,
+        'targetId': targetId,
+      },
     );
   }
 

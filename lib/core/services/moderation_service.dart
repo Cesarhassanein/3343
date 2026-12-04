@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import 'supabase_config.dart';
+import 'wadiq_api_service.dart';
+import 'chat_service.dart';
 
 class ModerationService {
   ModerationService._();
@@ -38,6 +40,12 @@ class ModerationService {
         'reason': reason,
         'team_assigned': assignedTeam,
       });
+      WadiqApiService.instance.logTelegramEvent(
+        channelKey: TelegramStorageChannels.moderationReports,
+        summary: 'بلاغ جديد ($targetType)',
+        actor: user.id,
+        payload: {'targetType': targetType, 'targetId': targetId, 'reason': reason, 'team': assignedTeam},
+      );
     } catch (error) {
       debugPrint('Error submitting moderation report: $error');
       rethrow;

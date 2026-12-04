@@ -1953,68 +1953,71 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               ),
             ),
 
-          // Compact Transparent Right-Side Glass Action Dock (small & unobtrusive over video)
+          // Compact Transparent Right-Side Glass Action Dock (centered vertically on the right edge)
           Positioned(
             right: 0,
-            bottom: 64,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(6, 10, 7, 10),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.22),
-                borderRadius: const BorderRadius.horizontal(left: Radius.circular(22)),
-                border: Border(
-                  top: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
-                  left: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
-                  bottom: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(6, 10, 7, 10),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(22)),
+                  border: Border(
+                    top: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
+                    left: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
+                    bottom: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
+                  ),
                 ),
-              ),
-              child: Row(
-                textDirection: TextDirection.ltr,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Subtle thin vertical handle bar on the inner left edge
-                  Container(
-                    width: 2.5,
-                    height: 24,
-                    margin: const EdgeInsets.only(right: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(2),
+                child: Row(
+                  textDirection: TextDirection.ltr,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Subtle thin vertical handle bar on the inner left edge
+                    Container(
+                      width: 2.5,
+                      height: 24,
+                      margin: const EdgeInsets.only(right: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildActionItem(
-                        icon: reel.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        color: reel.isLiked ? _wadiqGreen : Colors.white,
-                        label: _formatCount(reel.likesCount),
-                        onTap: () => setState(() => ReelService.instance.toggleLike(reel)),
-                      ),
-                      const SizedBox(height: 8),
-                      _buildActionItem(
-                        icon: reel.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                        color: reel.isSaved ? _wadiqGreen : Colors.white,
-                        label: reel.isSaved ? "محفوظ" : "حفظ",
-                        onTap: () => _saveReel(reel),
-                      ),
-                      const SizedBox(height: 8),
-                      _buildActionItem(
-                        icon: Icons.chat_bubble_outline_rounded,
-                        color: Colors.white,
-                        label: _formatCount(reel.commentsCount),
-                        onTap: () => _showCommentsSheet(context, reel),
-                      ),
-                      const SizedBox(height: 8),
-                      _buildActionItem(
-                        icon: Icons.reply_rounded,
-                        color: Colors.white,
-                        label: "",
-                        onTap: () => _shareReel(reel),
-                      ),
-                    ],
-                  ),
-                ],
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildActionItem(
+                          icon: reel.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          color: reel.isLiked ? _wadiqGreen : Colors.white,
+                          label: _formatCount(reel.likesCount),
+                          onTap: () => setState(() => ReelService.instance.toggleLike(reel)),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildActionItem(
+                          icon: reel.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                          color: reel.isSaved ? _wadiqGreen : Colors.white,
+                          label: reel.isSaved ? "محفوظ" : "حفظ",
+                          onTap: () => _saveReel(reel),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildActionItem(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          color: Colors.white,
+                          label: _formatCount(reel.commentsCount),
+                          onTap: () => _showCommentsSheet(context, reel),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildActionItem(
+                          icon: Icons.reply_rounded,
+                          color: Colors.white,
+                          label: "",
+                          onTap: () => _shareReel(reel),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

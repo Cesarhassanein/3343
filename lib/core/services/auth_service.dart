@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'supabase_config.dart';
 import 'wadiq_api_service.dart';
+import 'chat_service.dart';
 
 class UserModel {
   final String id;
@@ -359,6 +360,20 @@ class AuthService {
     _currentUser = newUser;
     await _persistSession();
 
+    // Archive registration to Telegram Channel #24 (registrations)
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.registrations,
+      summary: 'تسجيل حساب جديد @$cleanUsername',
+      actor: cleanUsername,
+      payload: {
+        'id': userId,
+        'username': cleanUsername,
+        'fullName': cleanFullName,
+        'email': cleanEmail,
+        'role': 'طالب',
+      },
+    );
+
     return true;
   }
 
@@ -529,10 +544,19 @@ class AuthService {
         await _saveStoredAccounts(accounts);
       }
     } catch (_) {}
+
+    // Archive avatar change to Telegram Channel #25 (avatars)
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.avatars,
+      summary: 'تحديث صورة بروفايل @${_currentUser!.username}',
+      actor: _currentUser!.username,
+      payload: {'username': _currentUser!.username, 'avatarUrl': newAvatarUrl},
+    );
   }
 
   Future<void> logout() async {
     _currentUser = null;
+    ChatService.instance.resetInMemoryCache();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('wadiq_user_session');
     await WadiqApiService.instance.logoutUser();

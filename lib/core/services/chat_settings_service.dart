@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/wadiq_colors.dart';
+import 'wadiq_api_service.dart';
 
 /// Model representing a chat folder
 class ChatFolderModel {
@@ -287,6 +288,11 @@ class ChatSettingsService extends ChangeNotifier {
     } else {
       await prefs.setString(_keyWallpaper, _wallpaper!);
     }
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: 'chatFoldersAndWallpapers',
+      summary: 'تغيير خلفية المحادثة',
+      payload: {'wallpaper': _wallpaper ?? 'default'},
+    );
   }
 
   Future<void> setColorTheme(String themeId) async {

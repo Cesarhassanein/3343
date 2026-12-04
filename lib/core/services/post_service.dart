@@ -5,6 +5,7 @@ import 'supabase_config.dart';
 import 'auth_service.dart';
 import 'notification_service.dart';
 import 'wadiq_api_service.dart';
+import 'chat_service.dart';
 
 class PostModel {
   final String id;
@@ -345,6 +346,12 @@ class PostService {
       );
     }
     _saveFollowedUsers();
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.follows,
+      summary: _followedUsernames.contains(clean) ? 'متابعة @$clean' : 'إلغاء متابعة @$clean',
+      actor: AuthService.instance.currentUser.username,
+      payload: {'target': clean, 'following': _followedUsernames.contains(clean)},
+    );
   }
 
   Future<List<PostModel>> fetchPosts() async {
@@ -534,6 +541,29 @@ class PostService {
 
     _localPosts.insert(0, newPost);
 
+    // Archive post text & media into Telegram Channels (#5 posts, #30 postImages, #31 postVideos)
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.posts,
+      summary: 'منشور جديد من @${user.username}',
+      actor: user.username,
+      payload: {
+        'id': newPost.id,
+        'author': user.username,
+        'content': content,
+        'mediaUrls': mediaUrls,
+        'pollQuestion': pollQuestion,
+      },
+    );
+    for (final m in mediaUrls) {
+      final isVid = m.toLowerCase().contains('.mp4') || m.toLowerCase().contains('video');
+      WadiqApiService.instance.logTelegramEvent(
+        channelKey: isVid ? TelegramStorageChannels.postVideos : TelegramStorageChannels.postImages,
+        summary: isVid ? 'فيديو منشور' : 'صورة منشور',
+        actor: user.username,
+        payload: {'postId': newPost.id, 'url': m},
+      );
+    }
+
     final client = SupabaseConfig.client;
     if (client != null) {
       try {
@@ -607,6 +637,12 @@ class PostService {
 
     // Call backend API
     WadiqApiService.instance.reactToPost(post.id, reaction);
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.postInteractions,
+      summary: post.isLiked ? 'تفاعل ($reaction) على منشور' : 'إلغاء تفاعل على منشور',
+      actor: user.username,
+      payload: {'postId': post.id, 'reaction': reaction, 'liked': post.isLiked, 'likesCount': post.likesCount},
+    );
 
     final client = SupabaseConfig.client;
     if (client != null) {
@@ -626,6 +662,12 @@ class PostService {
       _bookmarkedPostIds.remove(post.id);
     }
     _saveBookmarkedPosts();
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.savedItems,
+      summary: post.isBookmarked ? 'حفظ منشور' : 'إزالة منشور من المحفوظات',
+      actor: AuthService.instance.currentUser.username,
+      payload: {'type': 'post', 'postId': post.id, 'saved': post.isBookmarked},
+    );
   }
 
   void toggleRepost(PostModel post) {
@@ -766,8 +808,20 @@ class PostService {
       post.commentsList.add(commentData);
     }
 
-    // Save permanently in Backend comments store
+    // Save permanently in Backend comments store & Telegram Channel #17 (postComments)
     WadiqApiService.instance.addPostComment(post.id, commentData);
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.postComments,
+      summary: 'تعليق جديد على منشور',
+      actor: user.username,
+      payload: {
+        'postId': post.id,
+        'commentId': nowId,
+        'author': user.username,
+        'text': text.trim(),
+        'replyTo': replyToAuthor,
+      },
+    );
 
     // Direct Supabase insert fallback
     final client = SupabaseConfig.client;
