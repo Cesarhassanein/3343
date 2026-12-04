@@ -57,7 +57,7 @@ class MediaManager {
     let mimeType = metadata.mimeType;
     if (!mimeType) {
       if (ext === '.mp4') mimeType = 'video/mp4';
-      else if (ext === '.webm') mimeType = 'video/webm';
+      else if (ext === '.webm') mimeType = (category === 'voice' || category === 'audio') ? 'audio/webm' : 'video/webm';
       else if (ext === '.mov') mimeType = 'video/quicktime';
       else if (ext === '.mkv') mimeType = 'video/x-matroska';
       else if (ext === '.png') mimeType = 'image/png';
@@ -66,8 +66,12 @@ class MediaManager {
       else if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
       else if (ext === '.mp3') mimeType = 'audio/mpeg';
       else if (ext === '.ogg') mimeType = 'audio/ogg';
+      else if (ext === '.m4a') mimeType = 'audio/mp4';
+      else if (ext === '.aac') mimeType = 'audio/aac';
+      else if (ext === '.wav') mimeType = 'audio/wav';
       else if (category === 'reel' || category === 'video') mimeType = 'video/mp4';
-      else if (category === 'voice' || category === 'audio') mimeType = 'audio/mpeg';
+      else if (category === 'voice') mimeType = 'audio/webm';
+      else if (category === 'audio') mimeType = 'audio/mpeg';
       else mimeType = 'image/jpeg';
     }
 
@@ -136,6 +140,10 @@ class MediaManager {
           effectiveMime = 'image/jpeg';
         } else if (fileId.startsWith('BAAC')) {
           effectiveMime = 'video/mp4';
+        } else if (fileId.startsWith('AwAC') || meta?.category === 'voice') {
+          effectiveMime = 'audio/ogg';
+        } else if (meta?.category === 'audio') {
+          effectiveMime = 'audio/mpeg';
         } else if (meta?.category === 'reel' || meta?.category === 'video') {
           effectiveMime = 'video/mp4';
         } else {

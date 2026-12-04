@@ -82,14 +82,23 @@ class TelegramStorageAdapter extends BaseStorageAdapter {
     const mime = (mimeType || '').toLowerCase();
     const cat = (category || '').toLowerCase();
 
-    // Priority 1: Video (Reel, Video, .mp4, .mov, .webm, .mkv)
-    if (cat === 'reel' || cat === 'video' || mime.startsWith('video/') || fn.endsWith('.mp4') || fn.endsWith('.mov') || fn.endsWith('.webm') || fn.endsWith('.mkv')) {
-      return { endpoint: 'sendVideo', field: 'video' };
+    // Priority 1: Audio/Voice FIRST (so voice_note.webm with category='voice' isn't treated as video)
+    if (
+      cat === 'voice' ||
+      cat === 'audio' ||
+      mime.startsWith('audio/') ||
+      fn.endsWith('.mp3') ||
+      fn.endsWith('.ogg') ||
+      fn.endsWith('.m4a') ||
+      fn.endsWith('.aac') ||
+      fn.endsWith('.wav')
+    ) {
+      return { endpoint: 'sendVoice', field: 'voice' };
     }
 
-    // Priority 2: Audio (Voice, Audio, .mp3, .ogg, .m4a, .wav)
-    if (cat === 'voice' || cat === 'audio' || mime.startsWith('audio/') || fn.endsWith('.mp3') || fn.endsWith('.ogg') || fn.endsWith('.m4a') || fn.endsWith('.wav')) {
-      return { endpoint: 'sendVoice', field: 'voice' };
+    // Priority 2: Video (Reel, Video, .mp4, .mov, .webm, .mkv)
+    if (cat === 'reel' || cat === 'video' || mime.startsWith('video/') || fn.endsWith('.mp4') || fn.endsWith('.mov') || fn.endsWith('.webm') || fn.endsWith('.mkv')) {
+      return { endpoint: 'sendVideo', field: 'video' };
     }
 
     // Priority 3: Photo (Avatar, Image, .jpg, .png, etc.)
@@ -124,18 +133,42 @@ class TelegramStorageAdapter extends BaseStorageAdapter {
         caption
       );
     } catch (err) {
-      // Fallback: if sendPhoto or sendVideo fails, try sendDocument
-      if ((endpoint === 'sendPhoto' || endpoint === 'sendVideo') && err.message) {
-        console.warn(`[TelegramStorage] ${endpoint} failed (${err.message}), falling back to sendDocument`);
-        result = await telegramService.uploadBinary(
-          'sendDocument',
-          targetChannel,
-          'document',
-          buffer,
-          filename,
-          mimeType,
-          caption
-        );
+      // Fallback: if sendPhoto, sendVideo, or sendVoice fails (e.g. webm/m4a voice), try sendAudio or sendDocument
+      if ((endpoint === 'sendPhoto' || endpoint === 'sendVideo' || endpoint === 'sendVoice') && err.message) {
+        console.warn(`[TelegramStorage] ${endpoint} failed (${err.message}), falling back to ${endpoint === 'sendVoice' ? 'sendAudio/sendDocument' : 'sendDocument'}`);
+        if (endpoint === 'sendVoice') {
+          try {
+            result = await telegramService.uploadBinary(
+              'sendAudio',
+              targetChannel,
+              'audio',
+              buffer,
+              filename,
+              mimeType,
+              caption
+            );
+          } catch (audioErr) {
+            result = await telegramService.uploadBinary(
+              'sendDocument',
+              targetChannel,
+              'document',
+              buffer,
+              filename,
+              mimeType,
+              caption
+            );
+          }
+        } else {
+          result = await telegramService.uploadBinary(
+            'sendDocument',
+            targetChannel,
+            'document',
+            buffer,
+            filename,
+            mimeType,
+            caption
+          );
+        }
       } else {
         throw err;
       }

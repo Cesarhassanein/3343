@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../widgets/chat_wallpapers.dart';
 import '../../../../core/theme/wadiq_colors.dart';
@@ -25,6 +26,7 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
   List<ConversationSummary> _conversations = [];
   List<ConversationSummary> _filteredConversations = [];
   bool _isLoading = true;
+  Timer? _refreshTimer;
 
   bool get _isDarkMode {
     if (widget.initialDarkMode != null) return widget.initialDarkMode!;
@@ -52,6 +54,9 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
     _initTabController();
     _searchController.addListener(_onSearchChanged);
     _loadConversations();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _loadConversations(silent: true);
+    });
   }
 
   void _initTabController([int initialIndex = 0]) {
@@ -79,14 +84,17 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
     ChatSettingsService.instance.removeListener(_onSettingsChanged);
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadConversations() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadConversations({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _isLoading = true);
+    }
     final convs = await ChatService.instance.fetchUserConversations();
     if (!mounted) return;
     setState(() {
@@ -245,8 +253,156 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
                   ).then((_) => _loadConversations());
                 },
               ),
+              const SizedBox(height: 10),
+              _buildChatActionOption(
+                icon: Icons.explore_outlined,
+                title: "البحث والانضمام لقناة أو مجموعة",
+                subtitle: "اعثر على القنوات والمجموعات التي أنشأها زملاؤك",
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showPublicSpacesDialog();
+                },
+              ),
             ],
           ),
+        );
+      },
+    );
+  }
+
+  void _showPublicSpacesDialog() {
+    final searchCtrl = TextEditingController();
+    List<ConversationSummary> spaces = [];
+    bool loading = true;
+    bool initialized = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _sheetBgColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            Future<void> runSearch(String q) async {
+              setModalState(() => loading = true);
+              final res = await ChatService.instance.searchRemoteChannelsAndGroups(q);
+              if (ctx.mounted) {
+                setModalState(() {
+                  spaces = res;
+                  loading = false;
+                });
+              }
+            }
+
+            if (!initialized) {
+              initialized = true;
+              Future.microtask(() => runSearch(''));
+            }
+
+            return Container(
+              height: MediaQuery.of(ctx).size.height * 0.65,
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+              decoration: BoxDecoration(
+                color: _sheetBgColor,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                border: Border(top: BorderSide(color: _outlineColor, width: 1.1)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text("المجموعات والقنوات العامة", style: WadiqTypography.titleLarge.copyWith(color: _primaryText)),
+                      IconButton(
+                        icon: Icon(Icons.close, color: _secondaryText),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: searchCtrl,
+                    style: TextStyle(color: _primaryText),
+                    decoration: InputDecoration(
+                      hintText: "ابحث باسم أو معرّف القناة أو المجموعة...",
+                      hintStyle: TextStyle(color: _secondaryText.withValues(alpha: 0.7)),
+                      prefixIcon: Icon(Icons.search, color: _accentColor),
+                      filled: true,
+                      fillColor: _surfaceColor,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: _outlineColor),
+                      ),
+                    ),
+                    onChanged: (v) => runSearch(v),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: loading
+                        ? Center(child: CircularProgressIndicator(color: _accentColor))
+                        : spaces.isEmpty
+                            ? Center(
+                                child: Text(
+                                  "لا توجد قنوات أو مجموعات منشورة بعد",
+                                  style: TextStyle(color: _secondaryText),
+                                ),
+                              )
+                            : ListView.separated(
+                                itemCount: spaces.length,
+                                separatorBuilder: (_, __) => Divider(color: _dividerColor, height: 1),
+                                itemBuilder: (_, i) {
+                                  final sp = spaces[i];
+                                  return ListTile(
+                                    leading: WadiqAvatar(
+                                      avatarUrl: sp.avatarUrl,
+                                      fallbackInitial: sp.name.isNotEmpty ? sp.name[0] : 'ق',
+                                      radius: 22,
+                                    ),
+                                    title: Text(sp.name, style: TextStyle(color: _primaryText, fontWeight: FontWeight.bold)),
+                                    subtitle: Text(
+                                      "${sp.isChannel ? 'قناة' : 'مجموعة'} • @${sp.username}",
+                                      style: TextStyle(color: _secondaryText, fontSize: 12),
+                                    ),
+                                    trailing: ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: _accentColor,
+                                        foregroundColor: const Color(0xFF0D1B2A),
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                      ),
+                                      onPressed: () async {
+                                        final joined = await ChatService.instance.joinConversation(sp);
+                                        if (!ctx.mounted) return;
+                                        Navigator.pop(ctx);
+                                        await Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => ChatRoomScreen(
+                                              title: joined.name,
+                                              subtitle: joined.isChannel ? "قناة تعليمية" : "مجموعة دراسية",
+                                              isChannel: joined.isChannel,
+                                              avatarChar: joined.name.isNotEmpty ? joined.name[0] : 'و',
+                                              avatarUrl: joined.avatarUrl,
+                                              conversationId: joined.id,
+                                              recipientUsername: joined.username,
+                                            ),
+                                          ),
+                                        );
+                                        _loadConversations();
+                                      },
+                                      child: const Text("دخول", style: TextStyle(fontWeight: FontWeight.bold)),
+                                    ),
+                                  );
+                                },
+                              ),
+                  ),
+                ],
+              ),
+            );
+          },
         );
       },
     );

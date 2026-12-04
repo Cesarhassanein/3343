@@ -1,14 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:record/record.dart';
+import 'package:audioplayers/audioplayers.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_service.dart';
 import '../../../../core/services/chat_settings_service.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/wadiq_api_service.dart';
+import '../../../../core/utils/voice_temp_path.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../moderation/presentation/widgets/moderation_report_dialog.dart';
 import 'channel_info_screen.dart';
@@ -83,18 +88,49 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   // Reactions state (locally tracked per message)
   final Map<String, Map<String, int>> _messageReactions = {};
 
-  // Voice playback animation state (Point 6)
+  // Real audio player state for voice notes
+  final AudioPlayer _audioPlayer = AudioPlayer();
   String? _activePlayingVoiceId;
+  bool _isVoiceLoading = false;
+  Duration _voicePosition = Duration.zero;
+  Duration _voiceDuration = Duration.zero;
   double _voiceProgress = 0.0;
-  Timer? _voiceTimer;
+  StreamSubscription<Duration>? _playerPosSub;
+  StreamSubscription<Duration>? _playerDurSub;
+  StreamSubscription<void>? _playerDoneSub;
 
   @override
   void initState() {
     super.initState();
     ChatSettingsService.instance.addListener(_onSettingsChanged);
+    _initAudioPlayer();
     _loadMessages();
     _subscribeToLiveMessages();
     _textController.addListener(() => setState(() {}));
+  }
+
+  void _initAudioPlayer() {
+    _playerPosSub = _audioPlayer.onPositionChanged.listen((pos) {
+      if (!mounted) return;
+      final totalMs = _voiceDuration.inMilliseconds;
+      setState(() {
+        _voicePosition = pos;
+        _voiceProgress = totalMs > 0 ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0) : 0.0;
+      });
+    });
+    _playerDurSub = _audioPlayer.onDurationChanged.listen((dur) {
+      if (!mounted) return;
+      setState(() => _voiceDuration = dur);
+    });
+    _playerDoneSub = _audioPlayer.onPlayerComplete.listen((_) {
+      if (!mounted) return;
+      setState(() {
+        _activePlayingVoiceId = null;
+        _voicePosition = Duration.zero;
+        _voiceProgress = 0.0;
+        _isVoiceLoading = false;
+      });
+    });
   }
 
   void _onSettingsChanged() {
@@ -103,7 +139,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   void dispose() {
-    _voiceTimer?.cancel();
+    _playerPosSub?.cancel();
+    _playerDurSub?.cancel();
+    _playerDoneSub?.cancel();
+    _audioPlayer.dispose();
     ChatSettingsService.instance.removeListener(_onSettingsChanged);
     ChatService.instance.unsubscribe();
     _textController.dispose();
@@ -118,33 +157,71 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     return emojiRegex.hasMatch(clean);
   }
 
-  void _togglePlayVoice(MessageModel msg) {
+  String _formatDuration(Duration d) {
+    final mins = d.inMinutes.toString().padLeft(2, '0');
+    final secs = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
+  Future<void> _togglePlayVoice(MessageModel msg) async {
     if (_activePlayingVoiceId == msg.id) {
-      _voiceTimer?.cancel();
+      await _audioPlayer.stop();
+      if (!mounted) return;
       setState(() {
         _activePlayingVoiceId = null;
+        _isVoiceLoading = false;
+        _voicePosition = Duration.zero;
         _voiceProgress = 0.0;
       });
-    } else {
-      _voiceTimer?.cancel();
+      return;
+    }
+
+    final url = msg.mediaUrl?.trim() ?? '';
+    if (url.isEmpty || url == 'voice_placeholder') {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('هذا التسجيل قديم ولا يحتوي على ملف صوتي حقيقي للتشغيل.'),
+            backgroundColor: WadiqColors.alert,
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() {
+      _activePlayingVoiceId = msg.id;
+      _isVoiceLoading = true;
+      _voicePosition = Duration.zero;
+      _voiceDuration = Duration.zero;
+      _voiceProgress = 0.0;
+    });
+
+    try {
+      await _audioPlayer.stop();
+      if (url.startsWith('data:audio')) {
+        final comma = url.indexOf(',');
+        final b64 = comma != -1 ? url.substring(comma + 1) : url;
+        final bytes = base64Decode(b64);
+        await _audioPlayer.play(BytesSource(bytes));
+      } else {
+        final fullUrl = WadiqApiService.instance.getMediaUrl(url);
+        await _audioPlayer.play(UrlSource(fullUrl));
+      }
+      if (mounted) setState(() => _isVoiceLoading = false);
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _activePlayingVoiceId = msg.id;
+        _activePlayingVoiceId = null;
+        _isVoiceLoading = false;
         _voiceProgress = 0.0;
       });
-      _voiceTimer = Timer.periodic(const Duration(milliseconds: 150), (t) {
-        if (!mounted) {
-          t.cancel();
-          return;
-        }
-        setState(() {
-          _voiceProgress += 0.04;
-          if (_voiceProgress >= 1.0) {
-            _voiceProgress = 0.0;
-            _activePlayingVoiceId = null;
-            t.cancel();
-          }
-        });
-      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تعذر تشغيل البصمة الصوتية: $e'),
+          backgroundColor: WadiqColors.alert,
+        ),
+      );
     }
   }
 
@@ -163,13 +240,24 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   void _subscribeToLiveMessages() {
-    ChatService.instance.subscribeToMessages(widget.conversationId, (newMsg) {
-      if (!mounted) return;
-      setState(() {
-        _messages.add(newMsg);
-      });
-      _scrollToBottom();
-    });
+    ChatService.instance.subscribeToMessages(
+      widget.conversationId,
+      (newMsg) {
+        if (!mounted) return;
+        setState(() {
+          if (!_messages.any((m) => m.id == newMsg.id)) {
+            _messages.add(newMsg);
+          }
+        });
+        _scrollToBottom();
+      },
+      onSynced: (latest) {
+        if (!mounted) return;
+        setState(() {
+          _messages = latest;
+        });
+      },
+    );
   }
 
   void _sendMessage() async {
@@ -351,23 +439,87 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  // --- Real Voice Recording (Point 1.4) ---
-  void _recordAndSendVoiceMessage() {
+  // --- Real Microphone Voice Recording & Upload to Telegram ---
+  Future<void> _recordAndSendVoiceMessage() async {
+    final recorder = AudioRecorder();
+    bool hasPerm = false;
+    try {
+      hasPerm = await recorder.hasPermission();
+    } catch (_) {
+      hasPerm = false;
+    }
+
+    if (!hasPerm) {
+      await recorder.dispose();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('يرجى السماح بصلاحية الميكروفون لتسجيل بصمة صوتية حقيقية.'),
+          backgroundColor: WadiqColors.alert,
+        ),
+      );
+      return;
+    }
+
     int durationSeconds = 0;
     Timer? timer;
+    StreamSubscription<Amplitude>? ampSub;
+    bool recordingStarted = false;
+    bool isUploading = false;
+    String? recordError;
+    final List<double> waveBars = List<double>.filled(24, 0.15);
+
+    if (!mounted) {
+      await recorder.dispose();
+      return;
+    }
 
     showModalBottomSheet(
       context: context,
       isDismissible: false,
+      enableDrag: false,
       backgroundColor: const Color(0xFF101622),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (context, setSheetState) {
-          timer ??= Timer.periodic(const Duration(seconds: 1), (_) {
-            if (context.mounted) {
-              setSheetState(() => durationSeconds++);
-            }
-          });
+          if (!recordingStarted && recordError == null) {
+            recordingStarted = true;
+            Future.microtask(() async {
+              try {
+                final ext = kIsWeb ? 'webm' : 'm4a';
+                final path = await getVoiceRecordingPathImpl(ext);
+                await recorder.start(
+                  const RecordConfig(
+                    encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc,
+                    bitRate: 64000,
+                    sampleRate: 44100,
+                  ),
+                  path: path,
+                );
+                ampSub = recorder
+                    .onAmplitudeChanged(const Duration(milliseconds: 110))
+                    .listen((amp) {
+                  if (!ctx.mounted) return;
+                  final level = ((amp.current + 50.0) / 50.0).clamp(0.12, 1.0);
+                  setSheetState(() {
+                    waveBars.removeAt(0);
+                    waveBars.add(level);
+                  });
+                });
+                timer = Timer.periodic(const Duration(seconds: 1), (_) {
+                  if (ctx.mounted) {
+                    setSheetState(() => durationSeconds++);
+                  }
+                });
+              } catch (e) {
+                if (ctx.mounted) {
+                  setSheetState(() {
+                    recordError = 'تعذر تشغيل الميكروفون: $e';
+                  });
+                }
+              }
+            });
+          }
 
           final mins = (durationSeconds ~/ 60).toString().padLeft(2, '0');
           final secs = (durationSeconds % 60).toString().padLeft(2, '0');
@@ -377,70 +529,159 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.mic_rounded, color: WadiqColors.primaryAmber, size: 54),
-                const SizedBox(height: 12),
-                Text("تسجيل رسالة صوتية (Voice Note)", style: WadiqTypography.titleMedium),
+                const Icon(Icons.mic_rounded, color: WadiqColors.primaryAmber, size: 50),
+                const SizedBox(height: 10),
+                Text("تسجيل بصمة صوتية حقيقية", style: WadiqTypography.titleMedium),
                 const SizedBox(height: 6),
-                const Text("يتم التخزين المشفر عبر قناة تليكرام الصوتية المعتمدة...", style: TextStyle(color: Colors.white54, fontSize: 12)),
+                Text(
+                  recordError ??
+                      (isUploading
+                          ? "جاري رفع البصمة لقناة الصوتيات وإرسالها..."
+                          : "تحدث الآن — يتم تسجيل صوتك مباشرة وإرساله للطرف الثاني"),
+                  style: TextStyle(
+                    color: recordError != null ? WadiqColors.alert : Colors.white54,
+                    fontSize: 12,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 18),
-
-                // Animated Live Recording Waveform
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(width: 10, height: 10, decoration: const BoxDecoration(color: Colors.redAccent, shape: BoxShape.circle)),
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: recordError != null ? Colors.grey : Colors.redAccent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                     const SizedBox(width: 10),
                     Text("$mins:$secs", style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
                   ],
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(
-                    24,
-                    (i) => Container(
-                      width: 3.5,
-                      height: 10.0 + (i % 5) * 6.0,
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      decoration: BoxDecoration(
-                        color: WadiqColors.primaryAmber,
-                        borderRadius: BorderRadius.circular(2),
+                SizedBox(
+                  height: 36,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: List.generate(
+                      waveBars.length,
+                      (i) => AnimatedContainer(
+                        duration: const Duration(milliseconds: 90),
+                        width: 3.5,
+                        height: 6.0 + waveBars[i] * 28.0,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          color: WadiqColors.primaryAmber,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 24),
                 Row(
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () {
-                          timer?.cancel();
-                          Navigator.pop(ctx);
-                        },
+                        onPressed: isUploading
+                            ? null
+                            : () async {
+                                timer?.cancel();
+                                await ampSub?.cancel();
+                                try {
+                                  await recorder.stop();
+                                } catch (_) {}
+                                await recorder.dispose();
+                                if (ctx.mounted) Navigator.pop(ctx);
+                              },
                         child: const Text("إلغاء", style: TextStyle(color: Colors.white70)),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: WadiqColors.primaryAmber, foregroundColor: Colors.black),
-                        icon: const Icon(Icons.send_rounded),
-                        label: const Text("إرسال التسجيل", style: TextStyle(fontWeight: FontWeight.bold)),
-                        onPressed: () async {
-                          timer?.cancel();
-                          Navigator.pop(ctx);
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: WadiqColors.primaryAmber,
+                          foregroundColor: Colors.black,
+                        ),
+                        icon: isUploading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                              )
+                            : const Icon(Icons.send_rounded),
+                        label: Text(
+                          isUploading ? "جاري الإرسال..." : "إرسال التسجيل",
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        onPressed: (isUploading || recordError != null)
+                            ? null
+                            : () async {
+                                setSheetState(() => isUploading = true);
+                                timer?.cancel();
+                                await ampSub?.cancel();
+                                Uint8List? audioBytes;
+                                try {
+                                  final recordedPath = await recorder.stop();
+                                  await recorder.dispose();
+                                  if (recordedPath != null && recordedPath.isNotEmpty) {
+                                    if (kIsWeb ||
+                                        recordedPath.startsWith('blob:') ||
+                                        recordedPath.startsWith('http')) {
+                                      final res = await http.get(Uri.parse(recordedPath));
+                                      if (res.statusCode == 200) {
+                                        audioBytes = res.bodyBytes;
+                                      }
+                                    } else {
+                                      audioBytes = await XFile(recordedPath).readAsBytes();
+                                    }
+                                  }
+                                } catch (_) {
+                                  try {
+                                    await recorder.dispose();
+                                  } catch (_) {}
+                                }
 
-                          // Upload to Telegram voice channel storage
-                          final durString = "$mins:$secs";
-                          await ChatService.instance.sendVoiceMessage(
-                            conversationId: widget.conversationId,
-                            duration: durString,
-                            recipientUsername: _effectiveRecipientUsername,
-                          );
-                          _loadMessages();
-                        },
+                                if (audioBytes == null || audioBytes.isEmpty) {
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(this.context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('لم يتم التقاط أي صوت — تأكد من توصيل الميكروفون ثم أعد المحاولة.'),
+                                        backgroundColor: WadiqColors.alert,
+                                      ),
+                                    );
+                                  }
+                                  return;
+                                }
+
+                                final durString = "$mins:$secs";
+                                final ext = kIsWeb ? 'webm' : 'm4a';
+                                final mime = kIsWeb ? 'audio/webm' : 'audio/mp4';
+                                final ok = await ChatService.instance.sendVoiceMessage(
+                                  conversationId: widget.conversationId,
+                                  duration: durString,
+                                  audioBytes: audioBytes,
+                                  fileName: 'voice_${DateTime.now().millisecondsSinceEpoch}.$ext',
+                                  mimeType: mime,
+                                  recipientUsername: _effectiveRecipientUsername,
+                                );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                if (!mounted) return;
+                                if (!ok) {
+                                  ScaffoldMessenger.of(this.context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('تعذر رفع البصمة الصوتية، حاول مجدداً.'),
+                                      backgroundColor: WadiqColors.alert,
+                                    ),
+                                  );
+                                }
+                                await _loadMessages();
+                              },
                       ),
                     ),
                   ],
@@ -741,10 +982,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   void _addReaction(String msgId, String emoji) {
     setState(() {
-      _messageReactions.putIfAbsent(msgId, () => {'👍': 12, '❤️': 24, '🔥': 8});
-      final current = _messageReactions[msgId]!;
+      final current = _messageReactions.putIfAbsent(msgId, () => {});
       current[emoji] = (current[emoji] ?? 0) + 1;
     });
+    ChatService.instance.updateMessageReactions(widget.conversationId, msgId, emoji, true);
   }
 
   void _scrollToBottom() {
@@ -1311,9 +1552,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
-  // --- Voice Note Player with Play/Pause & Live Animated Waveform (Point 6) ---
+  // --- Voice Note Player with Real Audio Streaming & Live Progress ---
   Widget _buildVoiceMessageBubble(MessageModel msg, bool isMe) {
     final isPlaying = _activePlayingVoiceId == msg.id;
+    final hasRealAudio = msg.mediaUrl != null && msg.mediaUrl!.isNotEmpty && msg.mediaUrl != 'voice_placeholder';
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1322,12 +1564,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           onTap: () => _togglePlayVoice(msg),
           child: CircleAvatar(
             radius: 18,
-            backgroundColor: WadiqColors.primaryAmber,
-            child: Icon(
-              isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              color: Colors.black,
-              size: 22,
-            ),
+            backgroundColor: hasRealAudio ? WadiqColors.primaryAmber : Colors.white24,
+            child: (isPlaying && _isVoiceLoading)
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                  )
+                : Icon(
+                    isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: hasRealAudio ? Colors.black : Colors.white70,
+                    size: 22,
+                  ),
           ),
         ),
         const SizedBox(width: 10),
@@ -1348,7 +1596,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       decoration: BoxDecoration(
                         color: isPassed
                             ? Colors.white
-                            : (isMe ? Colors.black87 : WadiqColors.primaryAmber.withOpacity(0.6)),
+                            : (isMe ? Colors.black87 : WadiqColors.primaryAmber.withValues(alpha: 0.6)),
                         borderRadius: BorderRadius.circular(1.5),
                       ),
                     );
@@ -1358,8 +1606,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               const SizedBox(height: 4),
               Text(
                 isPlaying
-                    ? "0:0${(_voiceProgress * 7).toInt()} / ${msg.voiceDuration ?? '0:07'}"
-                    : (msg.voiceDuration ?? "0:07"),
+                    ? "${_formatDuration(_voicePosition)} / ${_voiceDuration > Duration.zero ? _formatDuration(_voiceDuration) : (msg.voiceDuration ?? '0:00')}"
+                    : (msg.voiceDuration ?? "0:00"),
                 style: TextStyle(
                   fontSize: 10,
                   color: isMe ? Colors.black54 : Colors.white60,
@@ -1382,7 +1630,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final double fontSize = settings.fontSize;
     final bool isEmojiOnly = _isPureEmoji(msg.content);
 
-    final reactions = _messageReactions[msg.id] ?? {'👍': 12, '❤️': 24, '🔥': 8};
+    final Map<String, int> reactions = {};
+    for (final r in msg.reactions) {
+      reactions[r] = (reactions[r] ?? 0) + 1;
+    }
+    final localExtra = _messageReactions[msg.id];
+    if (localExtra != null) {
+      localExtra.forEach((k, v) {
+        if ((reactions[k] ?? 0) < v) reactions[k] = v;
+      });
+    }
 
     final contentWidget = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1624,6 +1881,62 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   Widget _buildComposer() {
     final bool hasText = _textController.text.trim().isNotEmpty;
     final bottomInset = MediaQuery.of(context).padding.bottom;
+    final myUsername = AuthService.instance.currentUser.username.replaceAll('@', '').trim().toLowerCase();
+    final c = conv;
+
+    final bool isChannelReadOnly = widget.isChannel &&
+        c != null &&
+        c.ownerUsername.replaceAll('@', '').trim().toLowerCase().isNotEmpty &&
+        c.ownerUsername.replaceAll('@', '').trim().toLowerCase() != myUsername &&
+        !c.adminUsernames.any((a) => a.replaceAll('@', '').trim().toLowerCase() == myUsername);
+
+    final bool isRestrictedMember = !widget.isChannel &&
+        c != null &&
+        (c.bannedUsernames.any((u) => u.replaceAll('@', '').trim().toLowerCase() == myUsername) ||
+            c.restrictedUsernames.any((u) => u.replaceAll('@', '').trim().toLowerCase() == myUsername));
+
+    if (isChannelReadOnly || isRestrictedMember) {
+      return Container(
+        margin: EdgeInsets.fromLTRB(12, 6, 12, bottomInset > 0 ? bottomInset + 6 : 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: _glassBg.withValues(alpha: 0.90),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: _glassBorder, width: 1.1),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              isRestrictedMember ? Icons.block_rounded : Icons.campaign_outlined,
+              color: _sageGreen,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                isRestrictedMember
+                    ? "تم تقييد صلاحية الإرسال لك في هذه المحادثة"
+                    : "أنت مشترك في القناة — البث مخصص للمشرفين فقط",
+                style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            if (widget.isChannel)
+              TextButton(
+                onPressed: () {
+                  ChatService.instance.toggleMute(widget.conversationId);
+                  setState(() {});
+                },
+                child: Text(
+                  c.isMuted ? "إلغاء الكتم" : "كتم",
+                  style: const TextStyle(color: WadiqColors.primaryAmber, fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
 
     return Container(
       color: Colors.transparent,

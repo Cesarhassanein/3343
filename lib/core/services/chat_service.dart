@@ -219,7 +219,14 @@ class MessageModel {
     String content = map['content']?.toString() ?? '';
     String? mediaUrl = map['media_url']?.toString();
 
-    // Parse embedded media tag if media_url column is empty in table
+    // Parse embedded voice or media tag if media_url column is empty in table
+    if ((mediaUrl == null || mediaUrl.isEmpty) && content.contains('[VOICE: ')) {
+      final match = RegExp(r'\[VOICE:\s*([^\]]+)\]').firstMatch(content);
+      if (match != null) {
+        mediaUrl = match.group(1)?.trim();
+        content = content.replaceAll(match.group(0)!, '').trim();
+      }
+    }
     if ((mediaUrl == null || mediaUrl.isEmpty) && content.contains('[MEDIA: ')) {
       final match = RegExp(r'\[MEDIA:\s*([^\]]+)\]').firstMatch(content);
       if (match != null) {
@@ -228,7 +235,10 @@ class MessageModel {
       }
     }
 
-    final rawIsVoice = map['is_voice'] == true;
+    final rawIsVoice = map['is_voice'] == true ||
+        map['media_type']?.toString() == 'voice' ||
+        content.startsWith('تسجيل صوتي') ||
+        (map['content']?.toString().contains('[VOICE: ') == true);
     final hasValidMedia = mediaUrl != null && mediaUrl.isNotEmpty;
     final isVoice = rawIsVoice && (hasValidMedia || map['voice_duration'] != null);
 
@@ -377,6 +387,7 @@ class ChatService {
   static final ChatService instance = ChatService._();
 
   RealtimeChannel? _activeChannel;
+  Timer? _syncTimer;
   final List<ConversationSummary> _conversations = [];
   final Map<String, List<MessageModel>> _messagesByConv = {};
   bool _isCacheLoaded = false;
@@ -387,6 +398,7 @@ class ChatService {
   static String _norm(String u) => u.replaceAll('@', '').trim().toLowerCase();
 
   void resetInMemoryCache() {
+    unsubscribe();
     _conversations.clear();
     _messagesByConv.clear();
     _isCacheLoaded = false;
@@ -493,7 +505,7 @@ class ChatService {
             : directConvId(myUsername, cleanUsername);
 
     ConversationSummary targetConv;
-    final existingIndex = _conversations.indexWhere((c) => c.id == convId || _norm(c.username) == cleanUsername);
+    final existingIndex = _conversations.indexWhere((c) => c.id == convId);
     if (existingIndex == -1) {
       targetConv = ConversationSummary(
         id: convId,
@@ -568,6 +580,47 @@ class ChatService {
       actor: actor,
       payload: {'id': conv.id, 'name': conv.name, 'description': conv.description},
     );
+  }
+
+  Future<List<ConversationSummary>> searchRemoteChannelsAndGroups(String query) async {
+    final spaces = await WadiqApiService.instance.searchPublicSpacesFromBackend(query);
+    final Map<String, ConversationSummary> combined = {};
+    for (final local in searchChannelsAndGroups(query)) {
+      combined[local.id] = local;
+    }
+    for (final raw in spaces) {
+      final conv = ConversationSummary.fromMap(raw);
+      if (conv.id.isNotEmpty) {
+        combined[conv.id] = conv;
+      }
+    }
+    return combined.values.toList();
+  }
+
+  Future<ConversationSummary> joinConversation(ConversationSummary conv) async {
+    final myUsername = _norm(AuthService.instance.currentUser.username);
+    if (!conv.memberUsernames.any((m) => _norm(m) == myUsername)) {
+      conv.memberUsernames = [...conv.memberUsernames, myUsername];
+    }
+    final idx = _conversations.indexWhere((c) => c.id == conv.id);
+    if (idx == -1) {
+      _conversations.insert(0, conv);
+    } else {
+      _conversations[idx] = conv;
+    }
+    _persistConversations();
+    await WadiqApiService.instance.joinChatOnBackend(
+      conversationId: conv.id,
+      username: myUsername,
+      name: conv.name,
+    );
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.allChannelsGroups,
+      summary: 'انضمام إلى ${conv.isChannel ? "قناة" : "مجموعة"}: ${conv.name}',
+      actor: myUsername,
+      payload: {'conversationId': conv.id, 'username': myUsername},
+    );
+    return conv;
   }
 
   List<ConversationSummary> searchChannelsAndGroups(String query) {
@@ -671,6 +724,35 @@ class ChatService {
       }
     } catch (_) {}
 
+    // Resolve direct-chat peer perspective so recipient sees sender's username/name instead of their own
+    for (final c in convMap.values) {
+      if (!c.isChannel && !c.isGroup && c.id.startsWith('direct_') && currentUsername.isNotEmpty) {
+        String? peer;
+        final parts = c.id.substring('direct_'.length).split('_');
+        for (final p in parts) {
+          if (_norm(p).isNotEmpty && _norm(p) != currentUsername) {
+            peer = _norm(p);
+            break;
+          }
+        }
+        if (peer == null) {
+          final owner = _norm(c.ownerUsername);
+          final target = _norm(c.username);
+          if (owner.isNotEmpty && owner != currentUsername) {
+            peer = owner;
+          } else if (target.isNotEmpty && target != currentUsername) {
+            peer = target;
+          }
+        }
+        if (peer != null && peer.isNotEmpty && _norm(c.username) != peer) {
+          c.username = peer;
+          if (_norm(c.name) == currentUsername || c.name.isEmpty) {
+            c.name = peer;
+          }
+        }
+      }
+    }
+
     if (client != null) {
       try {
         final res = await client
@@ -710,7 +792,7 @@ class ChatService {
 
         // Fetch avatars & display names for direct conversations from profiles
         final usernamesToFetch = convMap.values
-            .where((c) => !c.isChannel && !c.isGroup && c.username.isNotEmpty && (c.avatarUrl == null || c.avatarUrl!.isEmpty))
+            .where((c) => !c.isChannel && !c.isGroup && c.username.isNotEmpty)
             .map((c) => c.username)
             .toSet()
             .toList();
@@ -757,6 +839,25 @@ class ChatService {
     await _loadMessagesFromStorage(conversationId);
     final client = SupabaseConfig.client;
 
+    final Map<String, MessageModel> mergedMap = {};
+    for (final localMsg in (_messagesByConv[conversationId] ?? [])) {
+      mergedMap[localMsg.id] = localMsg.copyWith(
+        isMe: _norm(localMsg.senderUsername) == currentUsername,
+      );
+    }
+
+    // 1. Fetch & merge from Backend real-time store (guaranteed voice/media/group/channel delivery)
+    try {
+      final backendMsgs = await WadiqApiService.instance.fetchChatMessagesFromBackend(conversationId);
+      for (final m in backendMsgs) {
+        final parsed = MessageModel.fromMap(m, currentUsername);
+        if (parsed.id.isNotEmpty) {
+          mergedMap[parsed.id] = parsed;
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fetch & merge from Supabase (deduplicating against matching backend msgs)
     if (client != null) {
       try {
         final res = await client
@@ -765,38 +866,29 @@ class ChatService {
             .eq('conversation_id', conversationId)
             .order('created_at', ascending: true);
 
-        final list = (res as List<dynamic>)
-            .map((item) => MessageModel.fromMap(item as Map<String, dynamic>, currentUsername))
-            .toList();
-
-        if (list.isNotEmpty) {
-          _messagesByConv[conversationId] = list;
-          _persistMessages(conversationId);
-          return list;
+        for (final item in res as List<dynamic>) {
+          final parsed = MessageModel.fromMap(item as Map<String, dynamic>, currentUsername);
+          final duplicateExists = mergedMap.values.any((existing) =>
+              existing.id == parsed.id ||
+              (_norm(existing.senderUsername) == _norm(parsed.senderUsername) &&
+                  existing.content == parsed.content &&
+                  existing.createdAt.difference(parsed.createdAt).inSeconds.abs() < 4));
+          if (!duplicateExists && parsed.id.isNotEmpty) {
+            mergedMap[parsed.id] = parsed;
+          }
         }
       } catch (e) {
         debugPrint('Error fetching messages from Supabase: $e');
       }
     }
 
-    // Fallback/merge from Backend store
-    try {
-      final backendMsgs = await WadiqApiService.instance.fetchChatMessagesFromBackend(conversationId);
-      if (backendMsgs.isNotEmpty) {
-        final existingIds = (_messagesByConv[conversationId] ?? []).map((m) => m.id).toSet();
-        final merged = List<MessageModel>.from(_messagesByConv[conversationId] ?? []);
-        for (final m in backendMsgs) {
-          final parsed = MessageModel.fromMap(m, currentUsername);
-          if (!existingIds.contains(parsed.id)) {
-            merged.add(parsed);
-          }
-        }
-        if (merged.isNotEmpty) {
-          _messagesByConv[conversationId] = merged;
-          _persistMessages(conversationId);
-        }
-      }
-    } catch (_) {}
+    final mergedList = mergedMap.values.toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+    if (mergedList.isNotEmpty) {
+      _messagesByConv[conversationId] = mergedList;
+      await _persistMessages(conversationId);
+    }
 
     return List.from(_messagesByConv[conversationId] ?? []);
   }
@@ -956,12 +1048,34 @@ class ChatService {
   Future<bool> sendVoiceMessage({
     required String conversationId,
     required String duration,
+    Uint8List? audioBytes,
+    String fileName = 'voice_note.webm',
+    String mimeType = 'audio/webm',
     String? recipientUsername,
   }) async {
     final currentUsername = _norm(AuthService.instance.currentUser.username);
     final cleanRecipient = recipientUsername != null ? _norm(recipientUsername) : null;
     final now = DateTime.now();
     final timeStr = '${now.hour}:${now.minute.toString().padLeft(2, '0')}';
+
+    String? uploadedMediaUrl;
+    if (audioBytes != null && audioBytes.isNotEmpty) {
+      uploadedMediaUrl = await WadiqApiService.instance.uploadVoiceBytes(
+        audioBytes,
+        fileName: fileName,
+        mimeType: mimeType,
+        ownerUsername: currentUsername,
+      );
+      if (uploadedMediaUrl == null && audioBytes.length <= 2 * 1024 * 1024) {
+        // Fallback inline audio data URI if backend upload was temporarily unavailable
+        uploadedMediaUrl = 'data:$mimeType;base64,${base64Encode(audioBytes)}';
+      }
+    }
+
+    if (uploadedMediaUrl == null || uploadedMediaUrl.isEmpty) {
+      debugPrint('[ChatService] Aborting voice message: no recorded audio uploaded.');
+      return false;
+    }
 
     final newVoiceMsg = MessageModel(
       id: 'voice_${now.millisecondsSinceEpoch}',
@@ -971,7 +1085,8 @@ class ChatService {
       content: 'تسجيل صوتي ($duration)',
       isVoice: true,
       voiceDuration: duration,
-      mediaUrl: 'voice_placeholder',
+      mediaUrl: uploadedMediaUrl,
+      mediaType: 'voice',
       isMe: true,
       time: timeStr,
       status: MessageStatus.sent,
@@ -981,7 +1096,16 @@ class ChatService {
     _messagesByConv.putIfAbsent(conversationId, () => []).add(newVoiceMsg);
     await _persistMessages(conversationId);
 
-    final idx = _conversations.indexWhere((c) => c.id == conversationId);
+    var idx = _conversations.indexWhere((c) => c.id == conversationId);
+    if (idx == -1) {
+      createOrOpenConversation(
+        name: cleanRecipient != null && cleanRecipient.isNotEmpty ? cleanRecipient : conversationId,
+        username: cleanRecipient ?? conversationId,
+        isChannel: conversationId.startsWith('channel_'),
+        isGroup: conversationId.startsWith('group_'),
+      );
+      idx = _conversations.indexWhere((c) => c.id == conversationId);
+    }
     if (idx != -1) {
       _conversations[idx].lastMessage = '🎤 تسجيل صوتي ($duration)';
       _conversations[idx].time = timeStr;
@@ -998,8 +1122,21 @@ class ChatService {
         'conversationId': conversationId,
         'recipient': cleanRecipient,
         'duration': duration,
+        'mediaUrl': uploadedMediaUrl,
+        'bytes': audioBytes?.length ?? 0,
       },
     );
+
+    if (cleanRecipient != null && cleanRecipient.isNotEmpty) {
+      NotificationService.instance.sendNotificationToUser(
+        targetUsername: cleanRecipient,
+        type: 'comment',
+        title: '🎤 بصمة صوتية من @$currentUsername',
+        body: 'رسالة صوتية ($duration)',
+        targetType: 'chat',
+        targetId: conversationId,
+      );
+    }
 
     final client = SupabaseConfig.client;
     if (client != null) {
@@ -1008,12 +1145,22 @@ class ChatService {
           'conversation_id': conversationId,
           'sender_username': currentUsername,
           'recipient_username': cleanRecipient,
-          'content': 'تسجيل صوتي ($duration)',
+          'content': 'تسجيل صوتي ($duration) [VOICE: $uploadedMediaUrl]',
           'is_voice': true,
           'voice_duration': duration,
           'created_at': now.toIso8601String(),
         });
-      } catch (_) {}
+      } catch (_) {
+        try {
+          await client.from('messages').insert({
+            'conversation_id': conversationId,
+            'sender_username': currentUsername,
+            'recipient_username': cleanRecipient,
+            'content': 'تسجيل صوتي ($duration) [VOICE: $uploadedMediaUrl]',
+            'created_at': now.toIso8601String(),
+          });
+        } catch (_) {}
+      }
     }
 
     return true;
@@ -1032,6 +1179,12 @@ class ChatService {
         }
         list[idx] = list[idx].copyWith(reactions: currentReactions);
         _persistMessages(conversationId);
+        WadiqApiService.instance.reactChatMessageOnBackend(
+          conversationId: conversationId,
+          messageId: messageId,
+          emoji: emoji,
+          add: add,
+        );
         WadiqApiService.instance.logTelegramEvent(
           channelKey: TelegramStorageChannels.reactions,
           summary: add ? 'إضافة تفاعل $emoji' : 'إزالة تفاعل $emoji',
@@ -1053,40 +1206,69 @@ class ChatService {
     }
   }
 
-  void subscribeToMessages(String conversationId, void Function(MessageModel) onNewMessage) {
+  void subscribeToMessages(
+    String conversationId,
+    void Function(MessageModel) onNewMessage, {
+    void Function(List<MessageModel>)? onSynced,
+  }) {
+    unsubscribe();
     final client = SupabaseConfig.client;
-    if (client == null) return;
 
-    try {
-      _activeChannel?.unsubscribe();
-      _activeChannel = client
-          .channel('messages:$conversationId')
-          .onPostgresChanges(
-            event: PostgresChangeEvent.insert,
-            schema: 'public',
-            table: 'messages',
-            filter: PostgresChangeFilter(
-              type: PostgresChangeFilterType.eq,
-              column: 'conversation_id',
-              value: conversationId,
-            ),
-            callback: (payload) {
-              final newRecord = payload.newRecord;
-              final currentUsername = AuthService.instance.currentUser.username;
-              final msg = MessageModel.fromMap(newRecord, currentUsername);
-              if (!msg.isMe) {
-                _messagesByConv.putIfAbsent(conversationId, () => []).add(msg);
-                _persistMessages(conversationId);
-                _triggerWebNotification(msg.senderUsername, msg.content);
-                onNewMessage(msg);
-              }
-            },
-          )
-          .subscribe();
-    } catch (_) {}
+    if (client != null) {
+      try {
+        _activeChannel = client
+            .channel('messages:$conversationId')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.insert,
+              schema: 'public',
+              table: 'messages',
+              filter: PostgresChangeFilter(
+                type: PostgresChangeFilterType.eq,
+                column: 'conversation_id',
+                value: conversationId,
+              ),
+              callback: (payload) {
+                final newRecord = payload.newRecord;
+                final currentUsername = _norm(AuthService.instance.currentUser.username);
+                final msg = MessageModel.fromMap(newRecord, currentUsername);
+                if (!msg.isMe) {
+                  final list = _messagesByConv.putIfAbsent(conversationId, () => []);
+                  if (!list.any((m) => m.id == msg.id)) {
+                    list.add(msg);
+                    _persistMessages(conversationId);
+                    _triggerWebNotification(msg.senderUsername, msg.content);
+                    onNewMessage(msg);
+                  }
+                }
+              },
+            )
+            .subscribe();
+      } catch (_) {}
+    }
+
+    // Live Backend two-way sync loop (ensures DM / Group / Channel & Voice delivery every 2s)
+    _syncTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      try {
+        final previous = _messagesByConv[conversationId] ?? [];
+        final previousIds = previous.map((m) => m.id).toSet();
+        final latest = await fetchMessages(conversationId);
+        final newIncoming = latest.where((m) => !previousIds.contains(m.id)).toList();
+        for (final msg in newIncoming) {
+          if (!msg.isMe) {
+            _triggerWebNotification(msg.senderUsername, msg.isVoice ? '🎤 رسالة صوتية' : msg.content);
+            onNewMessage(msg);
+          }
+        }
+        if (onSynced != null && latest.length != previous.length) {
+          onSynced(latest);
+        }
+      } catch (_) {}
+    });
   }
 
   void unsubscribe() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
     _activeChannel?.unsubscribe();
     _activeChannel = null;
   }

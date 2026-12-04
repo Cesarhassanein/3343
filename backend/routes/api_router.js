@@ -436,7 +436,7 @@ class ApiRouter {
         return true;
       }
 
-      // 7c. Persistent User Chats & Messages Backup (survives logout/login)
+      // 7c. Persistent User Chats & Real-Time Delivery Backup (1-to-1, Groups, Channels)
       if (pathname === '/api/storage/user-chats' && method === 'GET') {
         const uname = (parsedUrl.query.username || '').toString().replace(/^@/, '').trim().toLowerCase();
         const convs = Object.values(_chatStore.conversations).filter((c) => {
@@ -445,8 +445,15 @@ class ApiRouter {
           const owner = (c.owner_username || '').toLowerCase();
           const target = (c.username || '').toLowerCase();
           const members = Array.isArray(c.member_usernames) ? c.member_usernames.map(m => String(m).toLowerCase()) : [];
-          return c.is_channel || id.includes(uname) || owner === uname || target === uname || members.includes(uname);
+          // Match exact direct chat participants (direct_u1_u2)
+          let isDirectParticipant = false;
+          if (id.startsWith('direct_')) {
+            const parts = id.substring('direct_'.length).split('_');
+            if (parts.includes(uname)) isDirectParticipant = true;
+          }
+          return c.is_channel || isDirectParticipant || owner === uname || target === uname || members.includes(uname);
         });
+        convs.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
         sendJson(res, 200, { ok: true, conversations: convs });
         return true;
       }
@@ -454,20 +461,76 @@ class ApiRouter {
       if (pathname === '/api/storage/user-chats' && method === 'POST') {
         const body = await readJsonBody(req);
         if (body && body.id) {
+          const prev = _chatStore.conversations[body.id] || {};
+          const prevMembers = Array.isArray(prev.member_usernames) ? prev.member_usernames.map(m => String(m).toLowerCase()) : [];
+          const newMembers = Array.isArray(body.member_usernames) ? body.member_usernames.map(m => String(m).toLowerCase()) : [];
+          const mergedMembers = Array.from(new Set([...prevMembers, ...newMembers].filter(Boolean)));
           _chatStore.conversations[body.id] = {
-            ...(_chatStore.conversations[body.id] || {}),
+            ...prev,
             ...body,
+            member_usernames: mergedMembers.length > 0 ? mergedMembers : (body.member_usernames || prev.member_usernames || []),
             updated_at: new Date().toISOString(),
           };
           _saveChatStore();
         }
-        sendJson(res, 200, { ok: true });
+        sendJson(res, 200, { ok: true, conversation: body && body.id ? _chatStore.conversations[body.id] : null });
+        return true;
+      }
+
+      // 7d. Public Groups & Channels Discovery + Joining
+      if (pathname === '/api/storage/public-spaces' && method === 'GET') {
+        const q = (parsedUrl.query.q || '').toString().replace(/^@/, '').trim().toLowerCase();
+        const spaces = Object.values(_chatStore.conversations).filter((c) => {
+          if (!c.is_channel && !c.is_group) return false;
+          if (!q) return true;
+          const name = String(c.name || '').toLowerCase();
+          const uname = String(c.username || '').toLowerCase();
+          const desc = String(c.description || '').toLowerCase();
+          return name.includes(q) || uname.includes(q) || desc.includes(q);
+        });
+        spaces.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+        sendJson(res, 200, { ok: true, spaces });
+        return true;
+      }
+
+      if (pathname === '/api/storage/join-chat' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const convId = (body.conversationId || body.id || '').toString().trim();
+        const uname = (body.username || '').toString().replace(/^@/, '').trim().toLowerCase();
+        if (!convId || !uname) {
+          sendJson(res, 400, { ok: false, error: 'Missing conversationId or username' });
+          return true;
+        }
+        let conv = _chatStore.conversations[convId];
+        if (!conv) {
+          const isChan = convId.startsWith('channel_');
+          const isGrp = convId.startsWith('group_');
+          conv = {
+            id: convId,
+            name: body.name || convId.replace(/^(channel_|group_)/, ''),
+            username: convId.replace(/^(channel_|group_)/, ''),
+            is_channel: isChan,
+            is_group: isGrp,
+            member_usernames: [],
+            admin_usernames: [],
+            banned_usernames: [],
+            restricted_usernames: [],
+          };
+        }
+        const members = Array.isArray(conv.member_usernames) ? conv.member_usernames.map(m => String(m).toLowerCase()) : [];
+        if (!members.includes(uname)) members.push(uname);
+        conv.member_usernames = members;
+        conv.updated_at = new Date().toISOString();
+        _chatStore.conversations[convId] = conv;
+        _saveChatStore();
+        sendJson(res, 200, { ok: true, conversation: conv });
         return true;
       }
 
       if (pathname === '/api/storage/chat-messages' && method === 'GET') {
         const convId = (parsedUrl.query.conversationId || '').toString().trim();
         const msgs = convId ? (_chatStore.messages[convId] || []) : [];
+        msgs.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
         sendJson(res, 200, { ok: true, messages: msgs });
         return true;
       }
@@ -478,10 +541,68 @@ class ApiRouter {
         if (convId) {
           if (!_chatStore.messages[convId]) _chatStore.messages[convId] = [];
           const list = _chatStore.messages[convId];
-          if (!list.some(m => m.id === body.id)) {
+          const existingIdx = list.findIndex(m => m.id === body.id);
+          if (existingIdx !== -1) {
+            list[existingIdx] = { ...list[existingIdx], ...body };
+          } else {
             list.push(body);
           }
+          list.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+
+          // Auto-ensure conversation entry exists and updates for BOTH sender and recipient
+          const sender = String(body.sender_username || '').replace(/^@/, '').trim().toLowerCase();
+          const recipient = String(body.recipient_username || '').replace(/^@/, '').trim().toLowerCase();
+          const existingConv = _chatStore.conversations[convId] || {
+            id: convId,
+            name: convId.startsWith('channel_')
+              ? convId.replace('channel_', '')
+              : convId.startsWith('group_')
+                  ? convId.replace('group_', '')
+                  : (recipient || sender || convId),
+            username: recipient || convId.replace(/^(channel_|group_|direct_)/, ''),
+            is_channel: convId.startsWith('channel_'),
+            is_group: convId.startsWith('group_'),
+            owner_username: sender,
+            member_usernames: [],
+          };
+          const memberSet = new Set(
+            (Array.isArray(existingConv.member_usernames) ? existingConv.member_usernames : []).map(m => String(m).toLowerCase())
+          );
+          if (sender) memberSet.add(sender);
+          if (recipient && !existingConv.is_channel && !existingConv.is_group) memberSet.add(recipient);
+          const previewText = body.is_voice
+            ? `🎤 تسجيل صوتي (${body.voice_duration || '0:01'})`
+            : (String(body.content || '').trim() || (body.media_type === 'image' ? '📷 صورة' : 'مرفق'));
+          existingConv.last_message = previewText;
+          existingConv.time = body.time || existingConv.time || 'الآن';
+          existingConv.member_usernames = Array.from(memberSet);
+          existingConv.updated_at = new Date().toISOString();
+          _chatStore.conversations[convId] = existingConv;
+
           _saveChatStore();
+        }
+        sendJson(res, 200, { ok: true });
+        return true;
+      }
+
+      if (pathname === '/api/storage/react-message' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const convId = (body.conversationId || '').toString().trim();
+        const msgId = (body.messageId || '').toString().trim();
+        const emoji = (body.emoji || '').toString();
+        const add = body.add !== false;
+        if (convId && msgId && Array.isArray(_chatStore.messages[convId])) {
+          const msg = _chatStore.messages[convId].find(m => m.id === msgId);
+          if (msg) {
+            const list = Array.isArray(msg.reactions) ? [...msg.reactions] : [];
+            if (add) list.push(emoji);
+            else {
+              const i = list.indexOf(emoji);
+              if (i !== -1) list.splice(i, 1);
+            }
+            msg.reactions = list;
+            _saveChatStore();
+          }
         }
         sendJson(res, 200, { ok: true });
         return true;

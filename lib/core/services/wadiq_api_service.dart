@@ -332,6 +332,33 @@ class WadiqApiService {
     return null;
   }
 
+  /// Upload recorded voice note bytes to Telegram voiceNotes channel & return /api/media/<fileId>
+  Future<String?> uploadVoiceBytes(
+    Uint8List bytes, {
+    String fileName = 'voice_note.webm',
+    String mimeType = 'audio/webm',
+    String ownerUsername = 'anon',
+  }) async {
+    final binaryRes = await uploadBinary(
+      bytes,
+      fileName: fileName,
+      category: 'voice',
+      mimeType: mimeType,
+      ownerUsername: ownerUsername,
+    );
+    if (binaryRes != null) return binaryRes.url;
+
+    final dataUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
+    final result = await uploadMedia(
+      data: dataUrl,
+      fileName: fileName,
+      category: 'voice',
+      ownerUsername: ownerUsername,
+    );
+    if (result != null) return result.url;
+    return null;
+  }
+
   /// Asynchronously update user profile avatar on backend
   Future<bool> updateUserAvatar(String avatarUrl) async {
     try {
@@ -632,6 +659,69 @@ class WadiqApiService {
     return [];
   }
 
+  Future<List<Map<String, dynamic>>> searchPublicSpacesFromBackend(String query) async {
+    try {
+      final clean = Uri.encodeComponent(query.replaceAll('@', '').trim().toLowerCase());
+      final res = await http
+          .get(Uri.parse(_url('/api/storage/public-spaces?q=$clean')))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        if (json['spaces'] is List) {
+          return (json['spaces'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        }
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> joinChatOnBackend({
+    required String conversationId,
+    required String username,
+    String? name,
+  }) async {
+    try {
+      final res = await http.post(
+        Uri.parse(_url('/api/storage/join-chat')),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'conversationId': conversationId,
+          'username': username.replaceAll('@', '').trim().toLowerCase(),
+          if (name != null) 'name': name,
+        }),
+      ).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        if (json['conversation'] is Map) {
+          return Map<String, dynamic>.from(json['conversation'] as Map);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> reactChatMessageOnBackend({
+    required String conversationId,
+    required String messageId,
+    required String emoji,
+    bool add = true,
+  }) async {
+    try {
+      final res = await http.post(
+        Uri.parse(_url('/api/storage/react-message')),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'conversationId': conversationId,
+          'messageId': messageId,
+          'emoji': emoji,
+          'add': add,
+        }),
+      ).timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
   Future<Map<String, dynamic>?> checkAppVersion() async {
     try {
       final res = await http.get(Uri.parse(_url('/api/app/version'))).timeout(const Duration(seconds: 5));
@@ -755,6 +845,12 @@ class WadiqApiService {
         return 'audio/mpeg';
       case 'ogg':
         return 'audio/ogg';
+      case 'm4a':
+        return 'audio/mp4';
+      case 'aac':
+        return 'audio/aac';
+      case 'wav':
+        return 'audio/wav';
       default:
         return 'application/octet-stream';
     }
