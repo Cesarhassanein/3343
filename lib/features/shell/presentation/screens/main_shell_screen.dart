@@ -99,17 +99,23 @@ class _MainShellScreenState extends State<MainShellScreen> {
         index: _currentTabIndex,
         children: [
           const FeedScreen(),
-          ReelsScreen(isActive: _currentTabIndex == 1),
+          ReelsScreen(
+            isActive: _currentTabIndex == 1,
+            onBackPressed: () => _onTabSelected(0),
+          ),
           ChatListScreen(initialDarkMode: widget.initialDarkMode),
           const MoreScreen(),
         ],
       ),
-      bottomNavigationBar: WadiqBottomNavBar(
-        currentIndex: _currentTabIndex,
-        onTabSelected: _onTabSelected,
-        onCreatePressed: _onTriggerCreate,
-        isDarkMode: navDark,
-      ),
+      // Hide bottom navigation bar on Reels tab (_currentTabIndex == 1)
+      bottomNavigationBar: _currentTabIndex == 1
+          ? null
+          : WadiqBottomNavBar(
+              currentIndex: _currentTabIndex,
+              onTabSelected: _onTabSelected,
+              onCreatePressed: _onTriggerCreate,
+              isDarkMode: navDark,
+            ),
     );
   }
 }

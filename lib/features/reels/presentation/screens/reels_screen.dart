@@ -15,10 +15,12 @@ import '../../../../core/widgets/wadiq_avatar.dart';
 
 class ReelsScreen extends StatefulWidget {
   final bool isActive;
+  final VoidCallback? onBackPressed;
 
   const ReelsScreen({
     super.key,
     this.isActive = true,
+    this.onBackPressed,
   });
 
   @override
@@ -1740,7 +1742,7 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               },
             ),
 
-          // 2. TOP GLASS FLOATING BAR (Back / Search + Filters + Camera)
+          // 2. TOP TRANSPARENT GLASS BAR (Always Back + Transparent Filters + Search & Camera)
           Positioned(
             top: topPad + 10,
             left: 14,
@@ -1748,52 +1750,59 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Left Glass Button (< Back or Search)
+                // Left Glass Back Button (Always visible on Reels)
                 _buildGlassCircleButton(
-                  icon: canPop ? Icons.chevron_left_rounded : Icons.search_rounded,
-                  iconSize: canPop ? 26 : 20,
+                  icon: Icons.chevron_left_rounded,
+                  iconSize: 22,
+                  size: 36,
+                  fillColor: Colors.black.withValues(alpha: 0.20),
+                  borderColor: Colors.white.withValues(alpha: 0.25),
                   onTap: () {
-                    if (canPop) {
+                    if (widget.onBackPressed != null) {
+                      widget.onBackPressed!();
+                    } else if (canPop) {
                       Navigator.pop(context);
-                    } else {
-                      _toggleSearch();
                     }
                   },
                 ),
 
-                // Center Glass Filter Pill
+                // Center Transparent Glass Filter Pill
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2.5),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1),
+                    color: Colors.black.withValues(alpha: 0.20),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 0.9),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _buildFilterPill("العام", 0),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 3),
                       _buildFilterPill("أتابعهم", 1),
                     ],
                   ),
                 ),
 
-                // Right Glass Actions (Search if pushed + Camera)
+                // Right Glass Actions (Search + Camera)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (canPop) ...[
-                      _buildGlassCircleButton(
-                        icon: Icons.search_rounded,
-                        iconSize: 20,
-                        onTap: _toggleSearch,
-                      ),
-                      const SizedBox(width: 8),
-                    ],
+                    _buildGlassCircleButton(
+                      icon: Icons.search_rounded,
+                      iconSize: 18,
+                      size: 36,
+                      fillColor: Colors.black.withValues(alpha: 0.20),
+                      borderColor: Colors.white.withValues(alpha: 0.25),
+                      onTap: _toggleSearch,
+                    ),
+                    const SizedBox(width: 6),
                     _buildGlassCircleButton(
                       icon: Icons.camera_alt_outlined,
-                      iconSize: 20,
+                      iconSize: 18,
+                      size: 36,
+                      fillColor: Colors.black.withValues(alpha: 0.20),
+                      borderColor: Colors.white.withValues(alpha: 0.25),
                       onTap: () {
                         Navigator.push(
                           context,
@@ -1819,19 +1828,19 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
           _selectedFilterIndex = index;
         });
       },
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(18),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         decoration: BoxDecoration(
-          color: isSelected ? _wadiqGreen : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
+          color: isSelected ? Colors.white.withValues(alpha: 0.24) : Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
         ),
         child: Text(
           title,
           style: TextStyle(
-            color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.8),
-            fontSize: 12,
+            color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.78),
+            fontSize: 11.5,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
           ),
         ),
@@ -1848,6 +1857,7 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
     final progressVal = (totalMs > 0 && isCurrent) ? (currentMs / totalMs).clamp(0.0, 1.0) : 0.0;
 
     final isWide = _activeController != null && isCurrent && _activeController!.value.aspectRatio > 1.2;
+    final topPad = MediaQuery.of(context).padding.top;
 
     return GestureDetector(
       onTap: _togglePlayPause,
@@ -1871,8 +1881,8 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
           // Double Tap Pop Heart Animation (Wadiq Green!)
           if (_showHeartAnimation && isCurrent)
             Positioned(
-              left: _heartPosition.dx - 45,
-              top: _heartPosition.dy - 45,
+              left: _heartPosition.dx - 40,
+              top: _heartPosition.dy - 40,
               child: TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0.0, end: 1.0),
                 duration: const Duration(milliseconds: 600),
@@ -1883,9 +1893,9 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                     child: const Icon(
                       Icons.favorite_rounded,
                       color: _wadiqGreen,
-                      size: 92,
+                      size: 80,
                       shadows: [
-                        BoxShadow(color: Colors.black45, blurRadius: 18, spreadRadius: 4),
+                        BoxShadow(color: Colors.black45, blurRadius: 16, spreadRadius: 4),
                       ],
                     ),
                   );
@@ -1893,7 +1903,7 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               ),
             ),
 
-          // Soft Bottom Gradient Overlay
+          // Subtle Soft Bottom Gradient Overlay (transparent neutral, not green)
           Positioned.fill(
             child: IgnorePointer(
               child: Container(
@@ -1901,12 +1911,12 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.45, 0.78, 1.0],
+                    stops: const [0.0, 0.25, 0.72, 1.0],
                     colors: [
-                      Colors.black.withValues(alpha: 0.25),
+                      Colors.black.withValues(alpha: 0.22),
                       Colors.transparent,
-                      const Color(0xFF0A2933).withValues(alpha: 0.45),
-                      const Color(0xFF08222B).withValues(alpha: 0.85),
+                      Colors.black.withValues(alpha: 0.28),
+                      Colors.black.withValues(alpha: 0.65),
                     ],
                   ),
                 ),
@@ -1914,37 +1924,59 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
             ),
           ),
 
-          // Right-Side Curved Glass Action Dock (matching uploaded design)
+          // Compact Landscape Fullscreen Pill tucked neatly at top-left below back button
+          if (isWide)
+            Positioned(
+              top: topPad + 54,
+              left: 14,
+              child: GestureDetector(
+                onTap: _toggleLandscapeFullscreen,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 0.8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.fullscreen_rounded, size: 15, color: Colors.white),
+                      const SizedBox(width: 4),
+                      Text(
+                        _isLandscapeFullscreen ? "الوضع العمودي" : "عرض كامل",
+                        style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // Compact Transparent Right-Side Glass Action Dock (small & unobtrusive over video)
           Positioned(
             right: 0,
-            bottom: 84,
+            bottom: 64,
             child: Container(
-              padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+              padding: const EdgeInsets.fromLTRB(6, 10, 7, 10),
               decoration: BoxDecoration(
-                color: const Color(0xFF174452).withValues(alpha: 0.56),
-                borderRadius: const BorderRadius.horizontal(left: Radius.circular(30)),
+                color: Colors.black.withValues(alpha: 0.22),
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(22)),
                 border: Border(
-                  top: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 1.0),
-                  left: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 1.0),
-                  bottom: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 1.0),
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
+                  left: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
+                  bottom: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.22),
-                    blurRadius: 16,
-                    offset: const Offset(-2, 4),
-                  ),
-                ],
               ),
               child: Row(
                 textDirection: TextDirection.ltr,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Subtle vertical handle bar on the inner left edge of the dock
+                  // Subtle thin vertical handle bar on the inner left edge
                   Container(
-                    width: 3,
-                    height: 36,
-                    margin: const EdgeInsets.only(right: 8),
+                    width: 2.5,
+                    height: 24,
+                    margin: const EdgeInsets.only(right: 5),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(2),
@@ -1956,28 +1988,24 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                       _buildActionItem(
                         icon: reel.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                         color: reel.isLiked ? _wadiqGreen : Colors.white,
-                        isHighlighted: reel.isLiked,
-                        highlightColor: _wadiqGreen,
                         label: _formatCount(reel.likesCount),
                         onTap: () => setState(() => ReelService.instance.toggleLike(reel)),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 8),
                       _buildActionItem(
                         icon: reel.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
                         color: reel.isSaved ? _wadiqGreen : Colors.white,
-                        isHighlighted: reel.isSaved,
-                        highlightColor: _wadiqGreen,
-                        label: reel.isSaved ? "تم الحفظ" : "حفظ",
+                        label: reel.isSaved ? "محفوظ" : "حفظ",
                         onTap: () => _saveReel(reel),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 8),
                       _buildActionItem(
                         icon: Icons.chat_bubble_outline_rounded,
                         color: Colors.white,
                         label: _formatCount(reel.commentsCount),
                         onTap: () => _showCommentsSheet(context, reel),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 8),
                       _buildActionItem(
                         icon: Icons.reply_rounded,
                         color: Colors.white,
@@ -1991,42 +2019,16 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
             ),
           ),
 
-          // Bottom-Left Creator Info, Caption & Audio Pill
+          // Compact Bottom-Left Creator Info, Caption & Audio Pill
           Positioned(
             left: 14,
-            right: 88,
-            bottom: 74,
+            right: 68,
+            bottom: 58,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (isWide) ...[
-                  GestureDetector(
-                    onTap: _toggleLandscapeFullscreen,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: _wadiqGreen, width: 1),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.fullscreen_rounded, size: 18, color: _wadiqGreen),
-                          const SizedBox(width: 6),
-                          Text(
-                            _isLandscapeFullscreen ? "الوضع العمودي" : "عرض كامل",
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-
-                // Creator Account Row (Avatar + @username + verified + Follow pill underneath)
+                // Creator Account Row (Avatar + @username + verified + Transparent Follow pill)
                 GestureDetector(
                   onTap: () => _openCreatorProfile(reel),
                   child: Row(
@@ -2034,16 +2036,12 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Container(
-                        width: 44,
-                        height: 44,
+                        width: 36,
+                        height: 36,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.5),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF0E293D), Color(0xFF1E5D70)],
-                          ),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.4), width: 1.2),
+                          color: Colors.black.withValues(alpha: 0.25),
                         ),
                         child: ClipOval(
                           child: (reel.creatorAvatarUrl != null && reel.creatorAvatarUrl!.isNotEmpty)
@@ -2053,19 +2051,19 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                                   errorBuilder: (_, __, ___) => Center(
                                     child: Text(
                                       reel.creatorName.isNotEmpty ? reel.creatorName[0] : 'و',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 17),
+                                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
                                     ),
                                   ),
                                 )
                               : Center(
                                   child: Text(
                                     reel.creatorName.isNotEmpty ? reel.creatorName[0] : 'و',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 17),
+                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
                                   ),
                                 ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Flexible(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2080,19 +2078,19 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                                     textDirection: TextDirection.ltr,
                                     style: WadiqTypography.titleMedium.copyWith(
                                       color: Colors.white,
-                                      fontSize: 14,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w700,
                                     ),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 if (reel.isVerified) ...[
-                                  const SizedBox(width: 5),
-                                  const Icon(Icons.verified, size: 15, color: Color(0xFF4FB6FF)),
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.verified, size: 13, color: Color(0xFF4FB6FF)),
                                 ],
                               ],
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 3),
                             GestureDetector(
                               onTap: () {
                                 setState(() {
@@ -2101,24 +2099,20 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                                 });
                               },
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: reel.isFollowing
-                                      ? _wadiqGreen.withValues(alpha: 0.35)
-                                      : Colors.white.withValues(alpha: 0.16),
-                                  borderRadius: BorderRadius.circular(14),
+                                  color: Colors.white.withValues(alpha: reel.isFollowing ? 0.24 : 0.14),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: reel.isFollowing
-                                        ? _wadiqGreen
-                                        : Colors.white.withValues(alpha: 0.3),
-                                    width: 0.9,
+                                    color: Colors.white.withValues(alpha: 0.28),
+                                    width: 0.8,
                                   ),
                                 ),
                                 child: Text(
                                   reel.isFollowing ? "متابع ✓" : "+ متابعة",
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 11,
+                                    fontSize: 10,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -2130,7 +2124,7 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
 
                 // Expandable Caption
                 if (reel.caption != null && reel.caption!.isNotEmpty) ...[
@@ -2150,9 +2144,9 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                         Text(
                           reel.caption!,
                           style: WadiqTypography.bodyLarge.copyWith(
-                            color: Colors.white.withValues(alpha: 0.95),
-                            fontSize: 13.5,
-                            height: 1.4,
+                            color: Colors.white.withValues(alpha: 0.94),
+                            fontSize: 12.5,
+                            height: 1.35,
                           ),
                           maxLines: isCaptionExpanded ? 10 : 2,
                           overflow: isCaptionExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
@@ -2162,40 +2156,40 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                             padding: const EdgeInsets.only(top: 2),
                             child: Text(
                               isCaptionExpanded ? "عرض أقل ▲" : "... عرض المزيد ▼",
-                              style: const TextStyle(color: _wadiqGreen, fontSize: 11, fontWeight: FontWeight.bold),
+                              style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.bold),
                             ),
                           ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                 ],
 
-                // Sound Glass Pill + Rotating Mini Disc
+                // Transparent Glass Sound Pill + Rotating Mini Disc
                 GestureDetector(
                   onTap: () => _openSoundDetails(reel),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 0.9),
+                      color: Colors.black.withValues(alpha: 0.20),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 0.8),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         RotationTransition(
                           turns: _discAnimationController,
-                          child: const Icon(Icons.music_note_rounded, size: 15, color: Colors.white),
+                          child: const Icon(Icons.music_note_rounded, size: 13, color: Colors.white),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 5),
                         Flexible(
                           child: Text(
                             reel.soundTitle,
                             style: WadiqTypography.caption.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.w600,
-                              fontSize: 12,
+                              fontSize: 11,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -2208,52 +2202,52 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
             ),
           ),
 
-          // Bottom Inline Comment Input Bar + Circular Send Button
+          // Compact Bottom Transparent Inline Comment Input Bar + Send Button
           Positioned(
-            bottom: 14,
-            left: 14,
-            right: 14,
+            bottom: 10,
+            left: 12,
+            right: 12,
             child: Row(
               children: [
                 Expanded(
                   child: Container(
-                    height: 44,
+                    height: 38,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.26), width: 1.0),
+                      color: Colors.black.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 0.9),
                     ),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                     child: Row(
                       children: [
                         GestureDetector(
                           onTap: () => _showCommentsSheet(context, reel),
                           child: Container(
-                            width: 30,
-                            height: 30,
+                            width: 26,
+                            height: 26,
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.12),
+                              color: Colors.white.withValues(alpha: 0.14),
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(
                               Icons.chat_bubble_outline_rounded,
                               color: Colors.white,
-                              size: 15,
+                              size: 13.5,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: _inlineCommentController,
-                            style: const TextStyle(color: Colors.white, fontSize: 13),
+                            style: const TextStyle(color: Colors.white, fontSize: 12.5),
                             textInputAction: TextInputAction.send,
                             onSubmitted: (_) => _submitInlineComment(reel),
                             decoration: InputDecoration(
                               hintText: "أضف تعليقاً...",
                               hintStyle: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.72),
-                                fontSize: 13,
+                                fontSize: 12,
                               ),
                               border: InputBorder.none,
                               isDense: true,
@@ -2265,18 +2259,18 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 GestureDetector(
                   onTap: () => _submitInlineComment(reel),
                   child: Container(
-                    width: 44,
-                    height: 44,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
+                      color: Colors.black.withValues(alpha: 0.22),
                       shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1.0),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 0.9),
                     ),
-                    child: const Icon(Icons.send_rounded, color: Colors.white, size: 19),
+                    child: const Icon(Icons.send_rounded, color: Colors.white, size: 17),
                   ),
                 ),
               ],
@@ -2301,13 +2295,13 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               },
               onHorizontalDragEnd: (_) => setState(() => _isScrubbing = false),
               child: Container(
-                height: 8,
+                height: 6,
                 alignment: Alignment.bottomCenter,
                 child: LinearProgressIndicator(
                   value: progressVal,
                   backgroundColor: Colors.white24,
-                  valueColor: const AlwaysStoppedAnimation<Color>(_wadiqGreen),
-                  minHeight: _isScrubbing ? 4.0 : 2.5,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white.withValues(alpha: 0.78)),
+                  minHeight: _isScrubbing ? 3.5 : 2.0,
                 ),
               ),
             ),
@@ -2322,39 +2316,32 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
     required Color color,
     required String label,
     required VoidCallback onTap,
-    bool isHighlighted = false,
-    Color highlightColor = _wadiqGreen,
   }) {
     return GestureDetector(
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            width: 42,
-            height: 42,
+          Container(
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
-              color: isHighlighted
-                  ? highlightColor.withValues(alpha: 0.24)
-                  : Colors.white.withValues(alpha: 0.16),
+              color: Colors.white.withValues(alpha: 0.14),
               shape: BoxShape.circle,
               border: Border.all(
-                color: isHighlighted
-                    ? highlightColor
-                    : Colors.white.withValues(alpha: 0.22),
-                width: 1.0,
+                color: Colors.white.withValues(alpha: 0.24),
+                width: 0.85,
               ),
             ),
-            child: Icon(icon, color: color, size: 22),
+            child: Icon(icon, color: color, size: 17),
           ),
           if (label.isNotEmpty) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 2.5),
             Text(
               label,
               style: TextStyle(
-                color: isHighlighted ? highlightColor : Colors.white.withValues(alpha: 0.92),
-                fontSize: 11,
+                color: Colors.white.withValues(alpha: 0.92),
+                fontSize: 9.5,
                 fontWeight: FontWeight.w600,
               ),
             ),
