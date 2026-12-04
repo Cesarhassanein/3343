@@ -385,6 +385,36 @@ class ApiRouter {
         return true;
       }
 
+      // 7b. Structured Storage Log: POST /api/storage/log-event
+      if (pathname === '/api/storage/log-event' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const channelKey = (body.channelKey || '').trim();
+        const chatId = config.telegram.channels[channelKey];
+        if (!chatId) {
+          sendJson(res, 400, { ok: false, error: `Unknown channelKey: ${channelKey}` });
+          return true;
+        }
+        const summary = body.summary || channelKey;
+        const payloadJson = JSON.stringify({
+          channelKey,
+          ts: new Date().toISOString(),
+          actor: body.actor || 'system',
+          data: body.payload || {},
+        }, null, 2);
+        const text = `📦 [${summary}]\n\`\`\`json\n${payloadJson.slice(0, 3600)}\n\`\`\``;
+        try {
+          const sent = await telegramService.callApi('sendMessage', {
+            chat_id: chatId,
+            text,
+            parse_mode: 'Markdown',
+          });
+          sendJson(res, 200, { ok: true, channelKey, chatId, messageId: sent.message_id || null });
+        } catch (err) {
+          sendJson(res, 500, { ok: false, error: err.message });
+        }
+        return true;
+      }
+
       // 8. Auth: POST /api/auth/register
       if (pathname === '/api/auth/register' && method === 'POST') {
         const body = await readJsonBody(req);

@@ -541,6 +541,33 @@ class WadiqApiService {
     return false;
   }
 
+  /// Archive structured JSON event into the designated Telegram storage channel (1..41)
+  Future<bool> logTelegramEvent({
+    required String channelKey,
+    required String summary,
+    required Map<String, dynamic> payload,
+    String? actor,
+  }) async {
+    try {
+      final token = await getAccessToken();
+      final res = await http.post(
+        Uri.parse(_url('/api/storage/log-event')),
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'channelKey': channelKey,
+          'summary': summary,
+          'actor': actor ?? 'app',
+          'payload': payload,
+        }),
+      ).timeout(const Duration(seconds: 6));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
   Future<Map<String, dynamic>?> checkAppVersion() async {
     try {
       final res = await http.get(Uri.parse(_url('/api/app/version'))).timeout(const Duration(seconds: 5));

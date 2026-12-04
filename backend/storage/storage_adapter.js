@@ -37,13 +37,40 @@ class TelegramStorageAdapter extends BaseStorageAdapter {
   _getTargetChannel(category) {
     switch (category) {
       case 'reel':
+      case 'reel_video':
+        return this.channels.reelsVideos || this.channels.reels || this.channels.images;
       case 'video':
-        return this.channels.reels || this.channels.images;
+      case 'chat_video':
+        return this.channels.chatVideos || this.channels.reels || this.channels.images;
+      case 'post_video':
+        return this.channels.postVideos || this.channels.reels || this.channels.images;
       case 'voice':
+        return this.channels.voiceNotes || this.channels.voice || this.channels.images;
       case 'audio':
-        return this.channels.audio || this.channels.voice || this.channels.images;
+      case 'reel_audio':
+        return this.channels.reelsAudio || this.channels.audio || this.channels.voice || this.channels.images;
       case 'avatar':
         return this.channels.avatars || this.channels.images;
+      case 'chat_image':
+        return this.channels.chatImages || this.channels.images;
+      case 'post_image':
+        return this.channels.postImages || this.channels.images;
+      case 'file':
+      case 'document':
+        return this.channels.files || this.channels.images;
+      case 'story_24h':
+        return this.channels.stories24h || this.channels.images;
+      case 'story_profile':
+        return this.channels.profileStories || this.channels.images;
+      case 'wallpaper':
+        return this.channels.chatFoldersAndWallpapers || this.channels.images;
+      case 'sticker':
+      case 'contact':
+        return this.channels.chatContactsAndStickers || this.channels.images;
+      case 'study':
+        return this.channels.studyAndAi || this.channels.files || this.channels.images;
+      case 'app_update':
+        return this.channels.appUpdates || this.channels.files || this.channels.images;
       case 'image':
       default:
         return this.channels.images;

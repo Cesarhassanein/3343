@@ -6,54 +6,102 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_config.dart';
 import 'auth_service.dart';
 import 'notification_service.dart';
+import 'wadiq_api_service.dart';
 import '../utils/web_platform_helper.dart';
 
 enum MessageStatus { sending, sent, delivered, read }
 
 class TelegramStorageChannels {
-  static const String voiceNotes = "1_قناة_تخزين_البصمات";
-  static const String posts = "2_قناة_تخزين_المنشورات";
-  static const String files = "3_قناة_تخزين_الملفات";
-  static const String chatImages = "4_قناة_تخزين_الصور_المرسلة_بقسم_المراسلات";
-  static const String reelsAudio = "5_قناة_تخزين_الصوتيات_الريلز";
-  static const String chatVideos = "6_قناة_تخزين_الفيديو_بقسم_المراسلات";
-  static const String privateMessages = "7_قناة_جميع_رسائل_الخاص";
-  static const String channelMessages = "8_قناة_جميع_رسائل_القنوات";
-  static const String groupMessages = "9_قناة_جميع_رسائل_الكروبات";
-  static const String reactions = "10_قناة_تفاعلات_قسم_المراسلات";
-  static const String views = "11_قناة_مشاهدات_القنوات";
-  static const String locationsGps = "12_قناة_المواقع_GPS";
-  static const String reelsComments = "13_قناة_تعليقات_الريلز";
-  static const String postComments = "14_قناة_تعليقات_المنشورات";
-  static const String savedItems = "15_قناة_المحفوظات_للمستخدمين";
-  static const String allPrivateChats = "16_قناة_حفظ_جميع_الخاص";
-  static const String allChannelsGroups = "17_قناة_حفظ_القنوات_والكروبات";
-  static const String stories24h = "18_قناة_القصص_24_ساعة";
-  static const String profileStories = "19_قناة_القصص_المحفوظة_بالبروفايل";
-  static const String auditLogs = "20_قناة_حفظ_آخر_الإجراءات";
+  // Legacy / Primary 1-3 channels
+  static const String legacyImages = "1_legacy_images";
+  static const String legacyReels = "2_legacy_reels";
+  static const String legacyVoice = "3_legacy_voice";
+
+  // Segmented 4-41 Telegram storage channels
+  static const String voiceNotes = "voiceNotes";
+  static const String posts = "posts";
+  static const String files = "files";
+  static const String chatImages = "chatImages";
+  static const String reelsAudio = "reelsAudio";
+  static const String chatVideos = "chatVideos";
+  static const String privateMessages = "privateMessages";
+  static const String channelMessages = "channelMessages";
+  static const String groupMessages = "groupMessages";
+  static const String reactions = "reactions";
+  static const String views = "views";
+  static const String locationsGps = "locationsGps";
+  static const String reelsComments = "reelsComments";
+  static const String postComments = "postComments";
+  static const String savedItems = "savedItems";
+  static const String allPrivateChats = "allPrivateChats";
+  static const String allChannelsGroups = "allChannelsGroups";
+  static const String stories24h = "stories24h";
+  static const String profileStories = "profileStories";
+  static const String auditLogs = "auditLogs";
+  static const String registrations = "registrations";
+  static const String avatars = "avatars";
+  static const String follows = "follows";
+  static const String reelsVideos = "reelsVideos";
+  static const String reelsLikesAndViews = "reelsLikesAndViews";
+  static const String reelsCommentReactions = "reelsCommentReactions";
+  static const String postImages = "postImages";
+  static const String postVideos = "postVideos";
+  static const String postInteractions = "postInteractions";
+  static const String chatContactsAndStickers = "chatContactsAndStickers";
+  static const String channelsGroupsAdminSettings = "channelsGroupsAdminSettings";
+  static const String deletedAndEditedMessages = "deletedAndEditedMessages";
+  static const String chatFoldersAndWallpapers = "chatFoldersAndWallpapers";
+  static const String callsLog = "callsLog";
+  static const String notifications = "notifications";
+  static const String moderationReports = "moderationReports";
+  static const String studyAndAi = "studyAndAi";
+  static const String appUpdates = "appUpdates";
 
   static final Map<String, String> channelIds = {
-    voiceNotes: "",
-    posts: "",
-    files: "",
-    chatImages: "",
-    reelsAudio: "",
-    chatVideos: "",
-    privateMessages: "",
-    channelMessages: "",
-    groupMessages: "",
-    reactions: "",
-    views: "",
-    locationsGps: "",
-    reelsComments: "",
-    postComments: "",
-    savedItems: "",
-    allPrivateChats: "",
-    allChannelsGroups: "",
-    stories24h: "",
-    profileStories: "",
-    auditLogs: "",
+    legacyImages: "-1003784290034",
+    legacyReels: "-1004324693268",
+    legacyVoice: "-1003847456153",
+    voiceNotes: "-1005987488327",
+    posts: "-1006013741831",
+    files: "-1005958775024",
+    chatImages: "-1005623968072",
+    reelsAudio: "-1005879310940",
+    chatVideos: "-1006030620901",
+    privateMessages: "-1005638821293",
+    channelMessages: "-1005780135720",
+    groupMessages: "-1005616896642",
+    reactions: "-1005904838037",
+    views: "-1006000233702",
+    locationsGps: "-1005912249901",
+    reelsComments: "-1005750350995",
+    postComments: "-1005847683603",
+    savedItems: "-1006096513291",
+    allPrivateChats: "-1005842685746",
+    allChannelsGroups: "-1005675961478",
+    stories24h: "-1005754510277",
+    profileStories: "-1005969116424",
+    auditLogs: "-1005689726538",
+    registrations: "-1005804984353",
+    avatars: "-1005751726888",
+    follows: "-1005960236655",
+    reelsVideos: "-1005817383552",
+    reelsLikesAndViews: "-1005872537765",
+    reelsCommentReactions: "-1005925243507",
+    postImages: "-1005949845212",
+    postVideos: "-1005904457227",
+    postInteractions: "-1005917802438",
+    chatContactsAndStickers: "-1005826998712",
+    channelsGroupsAdminSettings: "-1005875833354",
+    deletedAndEditedMessages: "-1006050050590",
+    chatFoldersAndWallpapers: "-1006020739776",
+    callsLog: "-1005895990323",
+    notifications: "-1005960169321",
+    moderationReports: "-1005639698488",
+    studyAndAi: "-1006071249454",
+    appUpdates: "-1005761173241",
   };
+
+  static String getChannelId(String channelKey) => channelIds[channelKey] ?? '';
 
   static void setChannelId(String channelKey, String id) {
     channelIds[channelKey] = id;
@@ -733,6 +781,27 @@ class ChatService {
       );
     }
 
+    // Archive message event into segmented Telegram channel (7: private, 8: channel, 9: group)
+    final targetConv = getConversationById(conversationId);
+    final logChannelKey = (targetConv?.isChannel == true)
+        ? TelegramStorageChannels.channelMessages
+        : (targetConv?.isGroup == true)
+            ? TelegramStorageChannels.groupMessages
+            : TelegramStorageChannels.privateMessages;
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: logChannelKey,
+      summary: 'رسالة جديدة',
+      actor: currentUsername,
+      payload: {
+        'id': newMsg.id,
+        'conversationId': conversationId,
+        'sender': currentUsername,
+        'recipient': recipientUsername,
+        'content': content.trim(),
+        'mediaType': mediaType,
+      },
+    );
+
     // Trigger external notification
     _triggerWebNotification(currentUsername, content);
 
@@ -804,6 +873,17 @@ class ChatService {
         }
         list[idx] = list[idx].copyWith(reactions: currentReactions);
         _persistMessages(conversationId);
+        WadiqApiService.instance.logTelegramEvent(
+          channelKey: TelegramStorageChannels.reactions,
+          summary: add ? 'إضافة تفاعل $emoji' : 'إزالة تفاعل $emoji',
+          actor: AuthService.instance.currentUser.username,
+          payload: {
+            'conversationId': conversationId,
+            'messageId': messageId,
+            'emoji': emoji,
+            'action': add ? 'add' : 'remove',
+          },
+        );
       }
     }
   }
