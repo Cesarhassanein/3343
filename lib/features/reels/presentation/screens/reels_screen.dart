@@ -1937,6 +1937,7 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                 ],
               ),
               child: Row(
+                textDirection: TextDirection.ltr,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Subtle vertical handle bar on the inner left edge of the dock
@@ -2076,6 +2077,7 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                                 Flexible(
                                   child: Text(
                                     "@${reel.creatorUsername}",
+                                    textDirection: TextDirection.ltr,
                                     style: WadiqTypography.titleMedium.copyWith(
                                       color: Colors.white,
                                       fontSize: 14,
