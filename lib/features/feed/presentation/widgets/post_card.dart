@@ -50,42 +50,42 @@ class _PostCardState extends State<PostCard> {
                 // Header: Author info & Retention Badge / Follow Button
                 Row(
                   children: [
-                    InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => UserProfileScreen(
-                              name: post.authorName,
-                              role: post.authorRole,
-                              avatarChar: post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
-                              handle: "@${post.authorUsername}",
+                    Flexible(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(28),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => UserProfileScreen(
+                                name: post.authorName,
+                                role: post.authorRole,
+                                avatarChar: post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
+                                handle: "@${post.authorUsername}",
+                                avatarUrl: post.authorAvatar,
+                              ),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 12, 4),
+                          decoration: BoxDecoration(
+                            color: WadiqColors.elevatedSurface.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(
+                              color: const Color(0xFF7CB89D).withValues(alpha: 0.72),
+                              width: 1.15,
                             ),
                           ),
-                        );
-                      },
-                      child: Row(
-                        children: [
-                          WadiqAvatar(
-                            avatarUrl: post.authorAvatar,
-                            fallbackInitial: post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
-                            radius: 21,
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => UserProfileScreen(
-                                    name: post.authorName,
-                                    role: post.authorRole,
-                                    avatarChar: post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
-                                    handle: "@${post.authorUsername}",
-                                    avatarUrl: post.authorAvatar,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                          const SizedBox(width: 12),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              WadiqAvatar(
+                                avatarUrl: post.authorAvatar,
+                                fallbackInitial: post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
+                                radius: 19,
+                              ),
+                              const SizedBox(width: 10),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -163,14 +163,16 @@ class _PostCardState extends State<PostCard> {
                                 ],
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                "@${post.authorUsername}",
-                                style: WadiqTypography.caption.copyWith(fontSize: 12),
-                              ),
-                            ],
-                          ),
-                        ],
+                                Text(
+                                  "@${post.authorUsername}",
+                                  style: WadiqTypography.caption.copyWith(fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
+                    ),
                     ),
                     const Spacer(),
                     if (isAuthor)

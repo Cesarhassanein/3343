@@ -110,19 +110,20 @@ class WadiqAvatar extends StatelessWidget {
 
     if (showGlassRing) {
       framed = Container(
-        padding: const EdgeInsets.all(2.2),
+        padding: const EdgeInsets.all(3.5),
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: const Color(0xFF132230).withValues(alpha: 0.42),
+          color: const Color(0xFF132230).withValues(alpha: 0.55),
           border: border ??
               Border.all(
-                color: const Color(0xFF72A08D).withValues(alpha: 0.90),
-                width: 1.35,
+                color: const Color(0xFF7CB89D),
+                width: 1.8,
               ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF5D8576).withValues(alpha: 0.25),
-              blurRadius: 6,
+              color: const Color(0xFF6BA683).withValues(alpha: 0.35),
+              blurRadius: 8,
+              spreadRadius: 0.5,
             ),
           ],
         ),

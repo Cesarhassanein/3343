@@ -1102,76 +1102,91 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
       child: Row(
         children: [
-          // Circular Glass Back Button
+          // 1. Circular Frosted Glass Back Button
           GestureDetector(
             onTap: () {
               if (Navigator.canPop(context)) {
                 Navigator.pop(context);
               }
             },
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: _glassBg.withValues(alpha: 0.86),
-                shape: BoxShape.circle,
-                border: Border.all(color: _glassBorder, width: 1.15),
+            child: ClipOval(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: _glassBg.withValues(alpha: 0.42),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 1.15),
+                  ),
+                  child: const Icon(Icons.arrow_forward_rounded, color: _sageGreen, size: 22),
+                ),
               ),
-              child: const Icon(Icons.arrow_forward_rounded, color: _sageGreen, size: 22),
             ),
           ),
           const SizedBox(width: 8),
 
-          // Main Floating Glass Capsule Pill
+          // 2. Clickable Frosted Glass Pill Button Around the User (opens Profile / Info)
           Expanded(
-            child: Container(
-              height: 52,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: _glassBg.withValues(alpha: 0.86),
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: _glassBorder, width: 1.15),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: _isSearching
-                  ? Row(
-                      children: [
-                        const Icon(Icons.search_rounded, color: _sageGreen, size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            autofocus: true,
-                            style: const TextStyle(color: Colors.white, fontSize: 14),
-                            decoration: const InputDecoration(
-                              hintText: "ابحث في الرسائل...",
-                              hintStyle: TextStyle(color: Colors.white54, fontSize: 13),
-                              border: InputBorder.none,
-                              isDense: true,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: _isSearching
+                    ? Container(
+                        height: 50,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: _glassBg.withValues(alpha: 0.44),
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 1.15),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.search_rounded, color: _sageGreen, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                autofocus: true,
+                                style: const TextStyle(color: Colors.white, fontSize: 14),
+                                decoration: const InputDecoration(
+                                  hintText: "ابحث في الرسائل...",
+                                  hintStyle: TextStyle(color: Colors.white54, fontSize: 13),
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                ),
+                                onChanged: (q) => setState(() => _searchQuery = q.trim()),
+                              ),
                             ),
-                            onChanged: (q) => setState(() => _searchQuery = q.trim()),
-                          ),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 18, color: Colors.white70),
+                              onPressed: () => setState(() {
+                                _isSearching = false;
+                                _searchQuery = null;
+                              }),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 18, color: Colors.white70),
-                          onPressed: () => setState(() {
-                            _isSearching = false;
-                            _searchQuery = null;
-                          }),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(22),
-                            onTap: () {
+                      )
+                    : Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(26),
+                          onTap: () {
+                            if (!widget.isChannel && !isGrp) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => UserProfileScreen(
+                                    name: widget.title,
+                                    avatarChar: widget.avatarChar,
+                                    handle: "@$_effectiveRecipientUsername",
+                                    avatarUrl: widget.avatarUrl,
+                                  ),
+                                ),
+                              );
+                            } else {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -1190,45 +1205,34 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                   setState(() => _isSearching = true);
                                 }
                               });
-                            },
+                            }
+                          },
+                          child: Container(
+                            height: 50,
+                            padding: const EdgeInsetsDirectional.fromSTEB(5, 4, 12, 4),
+                            decoration: BoxDecoration(
+                              color: _glassBg.withValues(alpha: 0.44),
+                              borderRadius: BorderRadius.circular(26),
+                              border: Border.all(
+                                color: const Color(0xFF7CB89D).withValues(alpha: 0.85),
+                                width: 1.35,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.22),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
                             child: Row(
                               children: [
                                 WadiqAvatar(
                                   avatarUrl: widget.avatarUrl,
                                   fallbackInitial: widget.avatarChar,
-                                  radius: 18,
-                                  onTap: () {
-                                    if (!widget.isChannel && !isGrp) {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => UserProfileScreen(
-                                            name: widget.title,
-                                            avatarChar: widget.avatarChar,
-                                            handle: "@$_effectiveRecipientUsername",
-                                            avatarUrl: widget.avatarUrl,
-                                          ),
-                                        ),
-                                      );
-                                    } else {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => ChannelInfoScreen(
-                                            title: widget.title,
-                                            subtitle: dynamicSubtitle,
-                                            isChannel: widget.isChannel,
-                                            avatarChar: widget.avatarChar,
-                                            avatarUrl: widget.avatarUrl,
-                                            targetId: widget.conversationId,
-                                            username: _effectiveRecipientUsername,
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  },
+                                  radius: 17,
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1237,7 +1241,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                       Text(
                                         widget.title,
                                         style: WadiqTypography.titleMedium.copyWith(
-                                          fontSize: 15,
+                                          fontSize: 14.5,
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -1247,7 +1251,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                         dynamicSubtitle,
                                         style: WadiqTypography.caption.copyWith(
                                           color: isChan ? Colors.white60 : Colors.white70,
-                                          fontSize: 11,
+                                          fontSize: 10.5,
                                         ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -1258,25 +1262,50 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             ),
                           ),
                         ),
-                        if (!widget.isChannel)
-                          IconButton(
-                            tooltip: "بدء اتصال",
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                            onPressed: _openCallMenu,
-                            icon: const Icon(Icons.call_outlined, size: 21, color: _sageGreen),
-                          ),
-                        IconButton(
-                          tooltip: "خيارات",
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 32, minHeight: 34),
-                          onPressed: _showMoreMenu,
-                          icon: const Icon(Icons.more_vert_rounded, size: 21, color: _sageGreen),
-                        ),
-                      ],
-                    ),
+                      ),
+              ),
             ),
           ),
+
+          if (!_isSearching) ...[
+            const SizedBox(width: 8),
+            // 3. Separate Frosted Glass Actions Pill (Call & Options)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: _glassBg.withValues(alpha: 0.42),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 1.15),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!widget.isChannel)
+                        IconButton(
+                          tooltip: "بدء اتصال",
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          onPressed: _openCallMenu,
+                          icon: const Icon(Icons.call_outlined, size: 20, color: _sageGreen),
+                        ),
+                      IconButton(
+                        tooltip: "خيارات",
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                        onPressed: _showMoreMenu,
+                        icon: const Icon(Icons.more_vert_rounded, size: 20, color: _sageGreen),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
