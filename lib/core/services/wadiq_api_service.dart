@@ -722,6 +722,22 @@ class WadiqApiService {
     return false;
   }
 
+  Future<List<Map<String, dynamic>>> searchUsers(String query) async {
+    try {
+      final clean = Uri.encodeComponent(query.replaceAll('@', '').trim().toLowerCase());
+      final res = await http
+          .get(Uri.parse(_url('/api/auth/search-users?q=$clean')))
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        if (json['users'] is List) {
+          return (json['users'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        }
+      }
+    } catch (_) {}
+    return [];
+  }
+
   Future<Map<String, dynamic>?> checkAppVersion() async {
     try {
       final res = await http.get(Uri.parse(_url('/api/app/version'))).timeout(const Duration(seconds: 5));

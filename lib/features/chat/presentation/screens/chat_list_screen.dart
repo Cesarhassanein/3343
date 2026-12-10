@@ -11,6 +11,7 @@ import '../../../auth/presentation/screens/register_screen.dart';
 import '../../../creation/presentation/screens/create_group_channel_screen.dart';
 import '../../../profile/presentation/screens/user_profile_screen.dart';
 import 'chat_room_screen.dart';
+import 'new_chat_screen.dart';
 
 class ChatListScreen extends StatefulWidget {
   final bool? initialDarkMode;
@@ -462,6 +463,15 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
   }
 
   void _showNewChatDialog() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NewChatScreen(initialDarkMode: _isDarkMode),
+      ),
+    ).then((_) => _loadConversations());
+  }
+
+  void _legacyNewChatUnused() {
     final userController = TextEditingController();
     showModalBottomSheet(
       context: context,
@@ -860,14 +870,9 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
                             color: _accentColor,
                             onRefresh: _loadConversations,
                             child: ListView.separated(
-                              padding: const EdgeInsets.only(top: 6, bottom: 96),
+                              padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
                               itemCount: list.length,
-                              separatorBuilder: (context, index) => Divider(
-                                color: _dividerColor,
-                                height: 1,
-                                indent: 72,
-                                endIndent: 16,
-                              ),
+                              separatorBuilder: (context, index) => const SizedBox(height: 10),
                               itemBuilder: (context, index) {
                                 final chat = list[index];
                                 return _buildChatTile(chat);
@@ -970,55 +975,80 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
 
   Widget _buildChatTile(ConversationSummary chat) {
     final avatarChar = chat.name.isNotEmpty ? chat.name.substring(0, 1) : 'و';
+    final capsuleBg = _isDarkMode
+        ? const Color(0xFF152536).withValues(alpha: 0.72)
+        : Colors.white.withValues(alpha: 0.90);
 
-    return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ChatRoomScreen(
-              title: chat.name,
-              subtitle: chat.isChannel
-                  ? "قناة تعليمية"
-                  : chat.isGroup
-                      ? "مجموعة دراسية"
-                      : "@${chat.username}",
-              isChannel: chat.isChannel,
-              avatarChar: avatarChar,
-              avatarUrl: chat.avatarUrl,
-              conversationId: chat.id,
-              recipientUsername: chat.username,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(38),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ChatRoomScreen(
+                title: chat.name,
+                subtitle: chat.isChannel
+                    ? "قناة تعليمية"
+                    : chat.isGroup
+                        ? "مجموعة دراسية"
+                        : "@${chat.username}",
+                isChannel: chat.isChannel,
+                avatarChar: avatarChar,
+                avatarUrl: chat.avatarUrl,
+                conversationId: chat.id,
+                recipientUsername: chat.username,
+              ),
             ),
+          ).then((_) => _loadConversations());
+        },
+        child: Container(
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 16, 10),
+          decoration: BoxDecoration(
+            color: capsuleBg,
+            borderRadius: BorderRadius.circular(38),
+            border: Border.all(
+              color: _outlineColor,
+              width: 1.3,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: _isDarkMode ? 0.22 : 0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
-        ).then((_) => _loadConversations());
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Stack(
-              children: [
-                WadiqAvatar(
-                  avatarUrl: chat.avatarUrl,
-                  fallbackInitial: avatarChar,
-                  radius: 26,
-                  fontSize: 18,
-                  onTap: (!chat.isChannel && !chat.isGroup && chat.username.isNotEmpty)
-                      ? () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => UserProfileScreen(
-                                name: chat.name,
-                                avatarChar: avatarChar,
-                                handle: "@${chat.username}",
-                                avatarUrl: chat.avatarUrl,
+          child: Row(
+            children: [
+              Stack(
+                children: [
+                  WadiqAvatar(
+                    avatarUrl: chat.avatarUrl,
+                    fallbackInitial: avatarChar,
+                    radius: 25,
+                    fontSize: 18,
+                    border: Border.all(
+                      color: _outlineColor,
+                      width: 1.5,
+                    ),
+                    onTap: (!chat.isChannel && !chat.isGroup && chat.username.isNotEmpty)
+                        ? () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => UserProfileScreen(
+                                  name: chat.name,
+                                  avatarChar: avatarChar,
+                                  handle: "@${chat.username}",
+                                  avatarUrl: chat.avatarUrl,
+                                ),
                               ),
-                            ),
-                          );
-                        }
-                      : null,
-                ),
+                            );
+                          }
+                        : null,
+                  ),
                 if (chat.isChannel || chat.isGroup)
                   Positioned(
                     bottom: 0,
@@ -1101,6 +1131,7 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
               ),
             ),
           ],
+        ),
         ),
       ),
     );

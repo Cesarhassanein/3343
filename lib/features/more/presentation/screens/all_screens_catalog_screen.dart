@@ -19,6 +19,7 @@ import '../../../creation/presentation/screens/post_publish_settings_screen.dart
 import '../../../creation/presentation/screens/create_group_channel_screen.dart';
 import '../../../creation/presentation/widgets/audience_selection_sheet.dart';
 import '../../../chat/presentation/screens/chat_list_screen.dart';
+import '../../../chat/presentation/screens/new_chat_screen.dart';
 import '../../../chat/presentation/screens/chat_room_screen.dart';
 import '../../../chat/presentation/screens/call_screen.dart';
 import '../../../chat/presentation/screens/channel_info_screen.dart';
@@ -267,6 +268,8 @@ class AllScreensCatalogScreen extends StatelessWidget {
         'screens': [
           {'name': 'قائمة المحادثات والمجلدات (ليلي 🌙)', 'id': 'chat_list', 'builder': () => const ChatListScreen(initialDarkMode: true)},
           {'name': 'قائمة المحادثات والمجلدات (نهاري ☀️)', 'id': 'chat_list_light', 'builder': () => const ChatListScreen(initialDarkMode: false)},
+          {'name': 'محادثة جديدة (ليلي 🌙)', 'id': 'new_chat', 'builder': () => const NewChatScreen(initialDarkMode: true)},
+          {'name': 'محادثة جديدة (نهاري ☀️)', 'id': 'new_chat_light', 'builder': () => const NewChatScreen(initialDarkMode: false)},
           {'name': 'قائمة المراسلات مع الشريط السفلي (ليلي 🌙)', 'id': 'main_shell_chats_dark', 'builder': () => const MainShellScreen(initialTabIndex: 2, initialDarkMode: true)},
           {'name': 'قائمة المراسلات مع الشريط السفلي (نهاري ☀️)', 'id': 'main_shell_chats_light', 'builder': () => const MainShellScreen(initialTabIndex: 2, initialDarkMode: false)},
           {

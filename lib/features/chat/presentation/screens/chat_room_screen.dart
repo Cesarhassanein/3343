@@ -1102,7 +1102,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
       child: Row(
         children: [
-          // 1. Circular Frosted Glass Back Button
+          // Circular Glass Back Button
           GestureDetector(
             onTap: () {
               if (Navigator.canPop(context)) {
@@ -1127,22 +1127,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           ),
           const SizedBox(width: 8),
 
-          // 2. Clickable Frosted Glass Pill Button Around the User (opens Profile / Info)
+          // Main Floating Glass Capsule Pill
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(26),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: _isSearching
-                    ? Container(
-                        height: 50,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: _glassBg.withValues(alpha: 0.44),
-                          borderRadius: BorderRadius.circular(26),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 1.15),
-                        ),
-                        child: Row(
+                child: Container(
+                  height: 52,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: _glassBg.withValues(alpha: 0.44),
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 1.15),
+                  ),
+                  child: _isSearching
+                      ? Row(
                           children: [
                             const Icon(Icons.search_rounded, color: _sageGreen, size: 20),
                             const SizedBox(width: 8),
@@ -1167,145 +1167,104 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                               }),
                             ),
                           ],
-                        ),
-                      )
-                    : Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(26),
-                          onTap: () {
-                            if (!widget.isChannel && !isGrp) {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => UserProfileScreen(
-                                    name: widget.title,
-                                    avatarChar: widget.avatarChar,
-                                    handle: "@$_effectiveRecipientUsername",
-                                    avatarUrl: widget.avatarUrl,
-                                  ),
+                        )
+                      : Row(
+                          children: [
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(22),
+                                onTap: () {
+                                  if (!widget.isChannel && !isGrp) {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => UserProfileScreen(
+                                          name: widget.title,
+                                          avatarChar: widget.avatarChar,
+                                          handle: "@$_effectiveRecipientUsername",
+                                          avatarUrl: widget.avatarUrl,
+                                        ),
+                                      ),
+                                    );
+                                  } else {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => ChannelInfoScreen(
+                                          title: widget.title,
+                                          subtitle: dynamicSubtitle,
+                                          isChannel: widget.isChannel,
+                                          avatarChar: widget.avatarChar,
+                                          avatarUrl: widget.avatarUrl,
+                                          targetId: widget.conversationId,
+                                          username: _effectiveRecipientUsername,
+                                        ),
+                                      ),
+                                    ).then((res) {
+                                      if (res == 'open_search') {
+                                        setState(() => _isSearching = true);
+                                      }
+                                    });
+                                  }
+                                },
+                                child: Row(
+                                  children: [
+                                    WadiqAvatar(
+                                      avatarUrl: widget.avatarUrl,
+                                      fallbackInitial: widget.avatarChar,
+                                      radius: 18,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        children: [
+                                          Text(
+                                            widget.title,
+                                            style: WadiqTypography.titleMedium.copyWith(
+                                              fontSize: 15,
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          Text(
+                                            dynamicSubtitle,
+                                            style: WadiqTypography.caption.copyWith(
+                                              color: isChan ? Colors.white60 : Colors.white70,
+                                              fontSize: 11,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              );
-                            } else {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => ChannelInfoScreen(
-                                    title: widget.title,
-                                    subtitle: dynamicSubtitle,
-                                    isChannel: widget.isChannel,
-                                    avatarChar: widget.avatarChar,
-                                    avatarUrl: widget.avatarUrl,
-                                    targetId: widget.conversationId,
-                                    username: _effectiveRecipientUsername,
-                                  ),
-                                ),
-                              ).then((res) {
-                                if (res == 'open_search') {
-                                  setState(() => _isSearching = true);
-                                }
-                              });
-                            }
-                          },
-                          child: Container(
-                            height: 50,
-                            padding: const EdgeInsetsDirectional.fromSTEB(5, 4, 12, 4),
-                            decoration: BoxDecoration(
-                              color: _glassBg.withValues(alpha: 0.44),
-                              borderRadius: BorderRadius.circular(26),
-                              border: Border.all(
-                                color: const Color(0xFF7CB89D).withValues(alpha: 0.85),
-                                width: 1.35,
                               ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.22),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
                             ),
-                            child: Row(
-                              children: [
-                                WadiqAvatar(
-                                  avatarUrl: widget.avatarUrl,
-                                  fallbackInitial: widget.avatarChar,
-                                  radius: 17,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        widget.title,
-                                        style: WadiqTypography.titleMedium.copyWith(
-                                          fontSize: 14.5,
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      Text(
-                                        dynamicSubtitle,
-                                        style: WadiqTypography.caption.copyWith(
-                                          color: isChan ? Colors.white60 : Colors.white70,
-                                          fontSize: 10.5,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                            if (!widget.isChannel)
+                              IconButton(
+                                tooltip: "بدء اتصال",
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                onPressed: _openCallMenu,
+                                icon: const Icon(Icons.call_outlined, size: 21, color: _sageGreen),
+                              ),
+                            IconButton(
+                              tooltip: "خيارات",
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 32, minHeight: 34),
+                              onPressed: _showMoreMenu,
+                              icon: const Icon(Icons.more_vert_rounded, size: 21, color: _sageGreen),
                             ),
-                          ),
+                          ],
                         ),
-                      ),
-              ),
-            ),
-          ),
-
-          if (!_isSearching) ...[
-            const SizedBox(width: 8),
-            // 3. Separate Frosted Glass Actions Pill (Call & Options)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  decoration: BoxDecoration(
-                    color: _glassBg.withValues(alpha: 0.42),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 1.15),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (!widget.isChannel)
-                        IconButton(
-                          tooltip: "بدء اتصال",
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                          onPressed: _openCallMenu,
-                          icon: const Icon(Icons.call_outlined, size: 20, color: _sageGreen),
-                        ),
-                      IconButton(
-                        tooltip: "خيارات",
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                        onPressed: _showMoreMenu,
-                        icon: const Icon(Icons.more_vert_rounded, size: 20, color: _sageGreen),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ),
-          ],
+          ),
         ],
       ),
     );

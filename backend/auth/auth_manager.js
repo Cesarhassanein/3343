@@ -46,6 +46,30 @@ class AuthManager {
     return null;
   }
 
+  async searchUsers(query = '') {
+    const clean = String(query || '').replace(/^@/, '').trim().toLowerCase();
+    if (!supabaseAdmin.isConfigured) return [];
+    try {
+      const filter = clean
+        ? `or=(username.ilike.*${encodeURIComponent(clean)}*,full_name.ilike.*${encodeURIComponent(clean)}*)&select=username,full_name,avatar_url,role&limit=30`
+        : 'select=username,full_name,avatar_url,role&limit=30';
+      const profiles = await supabaseAdmin.select('profiles', filter);
+      if (Array.isArray(profiles) && profiles.length > 0) {
+        return profiles;
+      }
+    } catch (_) {}
+    try {
+      const filter = clean
+        ? `username=ilike.*${encodeURIComponent(clean)}*&select=username&limit=30`
+        : 'select=username&limit=30';
+      const creds = await supabaseAdmin.select('auth_credentials', filter);
+      if (Array.isArray(creds)) {
+        return creds.map(c => ({ username: c.username, full_name: c.username, avatar_url: null, role: 'طالب' }));
+      }
+    } catch (_) {}
+    return [];
+  }
+
   async userExists(username, email) {
     const cleanU = username.replaceAll('@', '').trim().toLowerCase();
     const cleanE = email.trim().toLowerCase();

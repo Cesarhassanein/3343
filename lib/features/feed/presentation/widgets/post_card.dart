@@ -52,7 +52,6 @@ class _PostCardState extends State<PostCard> {
                   children: [
                     Flexible(
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(28),
                         onTap: () {
                           Navigator.push(
                             context,
@@ -67,25 +66,15 @@ class _PostCardState extends State<PostCard> {
                             ),
                           );
                         },
-                        child: Container(
-                          padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 12, 4),
-                          decoration: BoxDecoration(
-                            color: WadiqColors.elevatedSurface.withValues(alpha: 0.55),
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(
-                              color: const Color(0xFF7CB89D).withValues(alpha: 0.72),
-                              width: 1.15,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            WadiqAvatar(
+                              avatarUrl: post.authorAvatar,
+                              fallbackInitial: post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
+                              radius: 21,
                             ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              WadiqAvatar(
-                                avatarUrl: post.authorAvatar,
-                                fallbackInitial: post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
-                                radius: 19,
-                              ),
-                              const SizedBox(width: 10),
+                            const SizedBox(width: 12),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -172,7 +161,6 @@ class _PostCardState extends State<PostCard> {
                           ],
                         ),
                       ),
-                    ),
                     ),
                     const Spacer(),
                     if (isAuthor)

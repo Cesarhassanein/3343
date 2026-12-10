@@ -754,6 +754,14 @@ class ApiRouter {
         return true;
       }
 
+      // 14b. Search Users: GET /api/auth/search-users?q=...
+      if (pathname === '/api/auth/search-users' && method === 'GET') {
+        const q = (parsedUrl.query.q || '').toString();
+        const users = await authManager.searchUsers(q);
+        sendJson(res, 200, { ok: true, users });
+        return true;
+      }
+
       // 15. Post Comments: GET /api/posts/:postId/comments
       const commentsGetMatch = pathname.match(/^\/api\/posts\/([^/]+)\/comments$/);
       if (commentsGetMatch && method === 'GET') {

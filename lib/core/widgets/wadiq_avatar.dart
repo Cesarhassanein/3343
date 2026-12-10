@@ -20,7 +20,7 @@ class WadiqAvatar extends StatelessWidget {
     this.radius = 20,
     this.fontSize,
     this.border,
-    this.showGlassRing = true,
+    this.showGlassRing = false,
     this.onTap,
   });
 
