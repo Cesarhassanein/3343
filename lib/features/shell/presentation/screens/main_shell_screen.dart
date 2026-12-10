@@ -95,6 +95,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
     return Scaffold(
       backgroundColor: scaffoldBg,
+      extendBody: true,
       body: IndexedStack(
         index: _currentTabIndex,
         children: [

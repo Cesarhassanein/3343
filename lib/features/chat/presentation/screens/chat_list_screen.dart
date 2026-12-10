@@ -9,6 +9,7 @@ import '../../../../core/services/chat_settings_service.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
 import '../../../creation/presentation/screens/create_group_channel_screen.dart';
+import '../../../profile/presentation/screens/user_profile_screen.dart';
 import 'chat_room_screen.dart';
 
 class ChatListScreen extends StatefulWidget {
@@ -859,7 +860,7 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
                             color: _accentColor,
                             onRefresh: _loadConversations,
                             child: ListView.separated(
-                              padding: const EdgeInsets.only(top: 6, bottom: 16),
+                              padding: const EdgeInsets.only(top: 6, bottom: 96),
                               itemCount: list.length,
                               separatorBuilder: (context, index) => Divider(
                                 color: _dividerColor,
@@ -1002,6 +1003,21 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
                   fallbackInitial: avatarChar,
                   radius: 26,
                   fontSize: 18,
+                  onTap: (!chat.isChannel && !chat.isGroup && chat.username.isNotEmpty)
+                      ? () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => UserProfileScreen(
+                                name: chat.name,
+                                avatarChar: avatarChar,
+                                handle: "@${chat.username}",
+                                avatarUrl: chat.avatarUrl,
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
                 ),
                 if (chat.isChannel || chat.isGroup)
                   Positioned(

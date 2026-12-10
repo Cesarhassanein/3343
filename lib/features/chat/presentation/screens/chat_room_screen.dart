@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,6 +15,7 @@ import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../moderation/presentation/widgets/moderation_report_dialog.dart';
 import 'channel_info_screen.dart';
 import 'call_screen.dart';
+import '../../../profile/presentation/screens/user_profile_screen.dart';
 import '../widgets/chat_wallpapers.dart';
 import '../widgets/image_editor_modal.dart';
 import '../widgets/emoji_picker_tray.dart';
@@ -978,89 +980,111 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: const Color(0xFF0A1624),
-        body: ChatWallpaperBackground(
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                // Floating Glass Capsule Header (switches on Multi-Select)
-                _isMultiSelectMode ? _buildMultiSelectHeader() : _buildFloatingHeader(),
-
-                // Pinned Message Header Banner (if any)
-                if (_pinnedMessage != null) _buildPinnedMessageBanner(),
-
-                // Message List
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator(color: _sageGreen))
-                      : _messages.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 24),
-                                child: Text(
-                                  widget.isChannel
-                                      ? "هذه القناة جديدة. لم يتم نشر أي رسائل أو ملازم بعد."
-                                      : "لا توجد رسائل سابقة. ابدأ المحادثة الآن!",
-                                  textAlign: TextAlign.center,
-                                  style: WadiqTypography.bodyLarge.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.92),
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w600,
-                                    shadows: const [
-                                      Shadow(color: Colors.black54, blurRadius: 8),
-                                    ],
-                                  ),
+      body: ChatWallpaperBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Stack(
+            children: [
+              // 1. Full-bleed Message List scrolling underneath frosted header & bottom buttons
+              Positioned.fill(
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator(color: _sageGreen))
+                    : _messages.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 24),
+                              child: Text(
+                                widget.isChannel
+                                    ? "هذه القناة جديدة. لم يتم نشر أي رسائل أو ملازم بعد."
+                                    : "لا توجد رسائل سابقة. ابدأ المحادثة الآن!",
+                                textAlign: TextAlign.center,
+                                style: WadiqTypography.bodyLarge.copyWith(
+                                  color: Colors.white.withValues(alpha: 0.92),
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  shadows: const [
+                                    Shadow(color: Colors.black54, blurRadius: 8),
+                                  ],
                                 ),
                               ),
-                            )
-                          : ListView.builder(
-                              controller: _scrollController,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                              itemCount: _filteredMessages.length,
-                              itemBuilder: (context, index) {
-                                final msg = _filteredMessages[index];
-                                return _buildMessageItem(msg);
-                              },
                             ),
+                          )
+                        : ListView.builder(
+                            controller: _scrollController,
+                            padding: const EdgeInsets.fromLTRB(14, 74, 14, 90),
+                            itemCount: _filteredMessages.length,
+                            itemBuilder: (context, index) {
+                              final msg = _filteredMessages[index];
+                              return _buildMessageItem(msg);
+                            },
+                          ),
+              ),
+
+              // 2. Floating Frosted Glass Header + Pinned Banner
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _isMultiSelectMode ? _buildMultiSelectHeader() : _buildFloatingHeader(),
+                    if (_pinnedMessage != null) _buildPinnedMessageBanner(),
+                  ],
                 ),
+              ),
 
-                // Replying or Editing indicator banner
-                if (_replyingToMessage != null || _editingMessage != null) _buildIndicatorBanner(),
-
-                // Multi-Select Bottom Bar or Floating Capsule Composer
-                if (_isMultiSelectMode)
-                  _buildMultiSelectBottomBar()
-                else if (canPost)
-                  _buildComposer()
-                else
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: _glassBg.withValues(alpha: 0.88),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: _glassBorder, width: 1.1),
-                    ),
-                    child: Center(
-                      child: Text(
-                        "القناة مخصصة للبث من قبل المالك والمشرفين فقط",
-                        style: WadiqTypography.caption.copyWith(color: _sageGreen, fontWeight: FontWeight.bold),
+              // 3. Floating Frosted Glass Bottom Bar (shows wallpaper & messages behind it)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_replyingToMessage != null || _editingMessage != null) _buildIndicatorBanner(),
+                    if (_isMultiSelectMode)
+                      _buildMultiSelectBottomBar()
+                    else if (canPost)
+                      _buildComposer()
+                    else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: _glassBg.withValues(alpha: 0.36),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 1.1),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  "القناة مخصصة للبث من قبل المالك والمشرفين فقط",
+                                  style: WadiqTypography.caption.copyWith(color: _sageGreen, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-
-                // Emoji Picker Tray
-                if (_showEmojiPicker && !_isMultiSelectMode)
-                  EmojiPickerTray(
-                    onEmojiSelected: (emoji) {
-                      _textController.text = "${_textController.text}$emoji";
-                    },
-                    onClose: () => setState(() => _showEmojiPicker = false),
-                  ),
-              ],
-            ),
+                    if (_showEmojiPicker && !_isMultiSelectMode)
+                      EmojiPickerTray(
+                        onEmojiSelected: (emoji) {
+                          _textController.text = "${_textController.text}$emoji";
+                        },
+                        onClose: () => setState(() => _showEmojiPicker = false),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1173,6 +1197,36 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                   avatarUrl: widget.avatarUrl,
                                   fallbackInitial: widget.avatarChar,
                                   radius: 18,
+                                  onTap: () {
+                                    if (!widget.isChannel && !isGrp) {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => UserProfileScreen(
+                                            name: widget.title,
+                                            avatarChar: widget.avatarChar,
+                                            handle: "@$_effectiveRecipientUsername",
+                                            avatarUrl: widget.avatarUrl,
+                                          ),
+                                        ),
+                                      );
+                                    } else {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => ChannelInfoScreen(
+                                            title: widget.title,
+                                            subtitle: dynamicSubtitle,
+                                            isChannel: widget.isChannel,
+                                            avatarChar: widget.avatarChar,
+                                            avatarUrl: widget.avatarUrl,
+                                            targetId: widget.conversationId,
+                                            username: _effectiveRecipientUsername,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -1865,97 +1919,127 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       ),
       child: Row(
         children: [
-          // 1. Channel Silent Broadcast Button (Point 1.2)
-          if (widget.isChannel)
-            IconButton(
-              tooltip: _isSilentBroadcast ? "إرسال بدون صوت (مكتوم)" : "إرسال مع إشعار صوتي",
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
-              icon: Icon(
-                _isSilentBroadcast ? Icons.notifications_off_rounded : Icons.notifications_active_outlined,
-                color: _isSilentBroadcast ? WadiqColors.alert : _sageGreen,
-                size: 21,
-              ),
-              onPressed: () {
-                setState(() => _isSilentBroadcast = !_isSilentBroadcast);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(_isSilentBroadcast ? "سيتم إرسال المنشور للمشتركين بدون رنين إشعار (صامت)" : "سيتم إرسال المنشور مع رنين إشعار"),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              },
-            ),
-
-          // 2. Attachment Menu Button (Point 1.7)
-          IconButton(
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
-            icon: const Icon(Icons.attach_file_rounded, color: _sageGreen, size: 22),
-            onPressed: _openAttachmentMenu,
-          ),
-
-          // 3. Emoji Picker Toggle (Point 1.6)
-          IconButton(
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
-            icon: Icon(
-              _showEmojiPicker ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined,
-              color: _sageGreen,
-              size: 22,
-            ),
-            onPressed: () => setState(() => _showEmojiPicker = !_showEmojiPicker),
-          ),
-
-          const SizedBox(width: 4),
-
-          // 4. Floating Glass Capsule Text Field
-          Expanded(
-            child: Container(
-              height: 44,
-              decoration: BoxDecoration(
-                color: _glassBg.withValues(alpha: 0.88),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: _glassBorder, width: 1.15),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Center(
-                child: TextField(
-                  controller: _textController,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: widget.isChannel ? "بث رسالة..." : "الرسالة",
-                    hintStyle: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+          // Frosted Glass Action Icons Pill (Attach / Emoji / Silent Broadcast)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                decoration: BoxDecoration(
+                  color: _glassBg.withValues(alpha: 0.36),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1.1),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.isChannel)
+                      IconButton(
+                        tooltip: _isSilentBroadcast ? "إرسال بدون صوت (مكتوم)" : "إرسال مع إشعار صوتي",
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+                        icon: Icon(
+                          _isSilentBroadcast ? Icons.notifications_off_rounded : Icons.notifications_active_outlined,
+                          color: _isSilentBroadcast ? WadiqColors.alert : _sageGreen,
+                          size: 20,
+                        ),
+                        onPressed: () {
+                          setState(() => _isSilentBroadcast = !_isSilentBroadcast);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(_isSilentBroadcast ? "سيتم إرسال المنشور للمشتركين بدون رنين إشعار (صامت)" : "سيتم إرسال المنشور مع رنين إشعار"),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                      ),
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+                      icon: const Icon(Icons.attach_file_rounded, color: _sageGreen, size: 21),
+                      onPressed: _openAttachmentMenu,
                     ),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  onSubmitted: (_) => _sendMessage(),
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+                      icon: Icon(
+                        _showEmojiPicker ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined,
+                        color: _sageGreen,
+                        size: 21,
+                      ),
+                      onPressed: () => setState(() => _showEmojiPicker = !_showEmojiPicker),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
 
-          // 5. Circular Glass Mic / Send Button
+          const SizedBox(width: 6),
+
+          // 4. Floating Telegram-Style Frosted Glass Capsule Text Field
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: _glassBg.withValues(alpha: 0.36),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1.1),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Center(
+                    child: TextField(
+                      controller: _textController,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: widget.isChannel ? "بث رسالة..." : "الرسالة",
+                        hintStyle: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      onSubmitted: (_) => _sendMessage(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+
+          // 5. Circular Frosted Glass Mic / Send Button
           GestureDetector(
             onTap: hasText ? _sendMessage : _recordAndSendVoiceMessage,
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: hasText ? _sageGreen : _glassBg.withValues(alpha: 0.88),
-                shape: BoxShape.circle,
-                border: Border.all(color: hasText ? _sageGreen : _glassBorder, width: 1.15),
-              ),
-              child: Icon(
-                hasText ? Icons.send_rounded : Icons.mic_none_rounded,
-                color: hasText ? Colors.white : _sageGreen,
-                size: 21,
+            child: ClipOval(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: hasText ? _sageGreen.withValues(alpha: 0.82) : _glassBg.withValues(alpha: 0.36),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: hasText ? _sageGreen : Colors.white.withValues(alpha: 0.22),
+                      width: 1.1,
+                    ),
+                  ),
+                  child: Icon(
+                    hasText ? Icons.send_rounded : Icons.mic_none_rounded,
+                    color: hasText ? Colors.white : _sageGreen,
+                    size: 21,
+                  ),
+                ),
               ),
             ),
           ),

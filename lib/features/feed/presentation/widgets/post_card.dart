@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/widgets/retention_badge.dart';
+import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../../core/services/post_service.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/wadiq_api_service.dart';
@@ -65,19 +66,24 @@ class _PostCardState extends State<PostCard> {
                       },
                       child: Row(
                         children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: const BoxDecoration(
-                              gradient: WadiqColors.amberGradient,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Center(
-                              child: Text(
-                                post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
-                                style: WadiqTypography.titleMedium.copyWith(color: Colors.white),
-                              ),
-                            ),
+                          WadiqAvatar(
+                            avatarUrl: post.authorAvatar,
+                            fallbackInitial: post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
+                            radius: 21,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => UserProfileScreen(
+                                    name: post.authorName,
+                                    role: post.authorRole,
+                                    avatarChar: post.authorName.isNotEmpty ? post.authorName[0] : 'أ',
+                                    handle: "@${post.authorUsername}",
+                                    avatarUrl: post.authorAvatar,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                           const SizedBox(width: 12),
                           Column(
