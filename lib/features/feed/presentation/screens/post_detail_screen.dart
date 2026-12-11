@@ -12,6 +12,7 @@ import '../../../profile/presentation/screens/user_profile_screen.dart';
 import '../../../moderation/presentation/widgets/moderation_report_dialog.dart';
 import '../../../creation/presentation/screens/create_post_screen.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
+import '../../../../core/widgets/protected_media_guard.dart';
 
 class PostDetailScreen extends StatefulWidget {
   final PostModel post;
@@ -902,7 +903,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         final comma = url.indexOf(',');
         final base64Data = comma != -1 ? url.substring(comma + 1) : url;
         final bytes = base64Decode(base64Data);
-        return ClipRRect(
+        return ProtectedMediaGuard(
           borderRadius: BorderRadius.circular(12),
           child: Container(
             width: double.infinity,
@@ -923,7 +924,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         ? WadiqApiService.instance.getMediaUrl(url)
         : (url.startsWith('http') ? url : WadiqApiService.instance.getMediaUrl(url));
 
-    return ClipRRect(
+    return ProtectedMediaGuard(
       borderRadius: BorderRadius.circular(12),
       child: Container(
         width: double.infinity,

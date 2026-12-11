@@ -6,6 +6,7 @@ import 'core/services/auth_service.dart';
 import 'core/services/wadiq_api_service.dart';
 import 'core/services/chat_settings_service.dart';
 import 'core/services/reels_settings_service.dart';
+import 'core/services/screen_security_service.dart';
 import 'core/utils/picker_initializer.dart';
 import 'features/shell/presentation/screens/main_shell_screen.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
@@ -19,6 +20,7 @@ void main() async {
   await AuthService.instance.initSession();
   await ChatSettingsService.instance.init();
   await ReelsSettingsService.instance.init();
+  await ScreenSecurityService.instance.init();
   runApp(const WadiqApp());
 }
 
@@ -41,6 +43,57 @@ class WadiqApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      builder: (context, child) {
+        return ListenableBuilder(
+          listenable: ScreenSecurityService.instance,
+          builder: (context, _) {
+            final sec = ScreenSecurityService.instance;
+            final showAlert = sec.isScreenshotAlertActive || sec.isScreenCaptured;
+            return Stack(
+              children: [
+                if (child != null) child,
+                if (showAlert)
+                  Positioned(
+                    top: MediaQuery.of(context).padding.top + 8,
+                    left: 16,
+                    right: 16,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF132230).withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFF6BA683), width: 1.3),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.shield_rounded, color: Color(0xFF6BA683), size: 18),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                sec.isScreenCaptured
+                                    ? 'تم اكتشاف تسجيل شاشة — المحتوى محمي ومخفي تلقائياً'
+                                    : 'تم رصد محاولة لقطة شاشة — محتوى ودق محمي',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
       home: Builder(
         builder: (context) {
           final uri = Uri.base;

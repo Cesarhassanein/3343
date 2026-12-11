@@ -12,6 +12,7 @@ import '../widgets/reel_video_player_widget.dart';
 import '../../../profile/presentation/screens/user_profile_screen.dart';
 import '../../../creation/presentation/screens/tiktok_camera_screen.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
+import '../../../../core/widgets/protected_media_guard.dart';
 
 class ReelsScreen extends StatefulWidget {
   final bool isActive;
@@ -1867,15 +1868,22 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Real Video Player with Preloading
-          ReelVideoPlayerWidget(
-            videoUrl: reel.videoUrl,
-            preloadedController: _preloadedControllers[reel.id],
-            isPlaying: _isPlaying && isCurrent && widget.isActive,
-            isActive: widget.isActive && isCurrent,
-            playbackSpeed: reel.playbackSpeed,
-            isLandscape: _isLandscapeFullscreen,
-            onControllerReady: isCurrent ? _onControllerReady : null,
+          // Real Video Player with Preloading + Screen Capture Protection
+          ProtectedMediaGuard(
+            onCaptureDetected: () {
+              if (_isPlaying) {
+                _activeController?.pause();
+              }
+            },
+            child: ReelVideoPlayerWidget(
+              videoUrl: reel.videoUrl,
+              preloadedController: _preloadedControllers[reel.id],
+              isPlaying: _isPlaying && isCurrent && widget.isActive,
+              isActive: widget.isActive && isCurrent,
+              playbackSpeed: reel.playbackSpeed,
+              isLandscape: _isLandscapeFullscreen,
+              onControllerReady: isCurrent ? _onControllerReady : null,
+            ),
           ),
 
           // Double Tap Pop Heart Animation (Wadiq Green!)

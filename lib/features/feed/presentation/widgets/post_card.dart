@@ -4,6 +4,7 @@ import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/widgets/retention_badge.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
+import '../../../../core/widgets/protected_media_guard.dart';
 import '../../../../core/services/post_service.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/wadiq_api_service.dart';
@@ -317,25 +318,30 @@ class _PostCardState extends State<PostCard> {
     );
   }
 
-  /// Build image widget supporting both Base64 data URLs and API URLs
+  /// Build image widget supporting both Base64 data URLs and API URLs (protected against capture)
   Widget _buildPostImage(String url) {
+    Widget imageWidget;
     if (url.startsWith('data:image')) {
       try {
         final comma = url.indexOf(',');
         final base64Data = comma != -1 ? url.substring(comma + 1) : url;
         final bytes = base64Decode(base64Data);
-        return Image.memory(
+        imageWidget = Image.memory(
           bytes,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) => const Center(
             child: Icon(Icons.broken_image_rounded, color: WadiqColors.textMuted, size: 36),
           ),
         );
+        return ProtectedMediaGuard(
+          borderRadius: BorderRadius.circular(12),
+          child: imageWidget,
+        );
       } catch (_) {}
     }
     // For API URLs (/api/media/xxx), file IDs, or full URLs
     final displayUrl = WadiqApiService.instance.getMediaUrl(url);
-    return Image.network(
+    imageWidget = Image.network(
       displayUrl,
       width: double.infinity,
       fit: BoxFit.contain,
@@ -366,6 +372,10 @@ class _PostCardState extends State<PostCard> {
           ),
         ),
       ),
+    );
+    return ProtectedMediaGuard(
+      borderRadius: BorderRadius.circular(12),
+      child: imageWidget,
     );
   }
 }

@@ -12,6 +12,7 @@ import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/wadiq_api_service.dart';
 import '../../../../core/services/voice_audio_engine.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
+import '../../../../core/widgets/protected_media_guard.dart';
 import '../../../moderation/presentation/widgets/moderation_report_dialog.dart';
 import 'channel_info_screen.dart';
 import 'call_screen.dart';
@@ -949,20 +950,26 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         final comma = url.indexOf(',');
         final base64Data = comma != -1 ? url.substring(comma + 1) : url;
         final bytes = base64Decode(base64Data);
-        return Image.memory(
-          bytes,
-          height: height,
-          fit: fit,
-          errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.white54, size: 40)),
+        return ProtectedMediaGuard(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.memory(
+            bytes,
+            height: height,
+            fit: fit,
+            errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.white54, size: 40)),
+          ),
         );
       } catch (_) {}
     }
     final fullUrl = WadiqApiService.instance.getMediaUrl(url);
-    return Image.network(
-      fullUrl,
-      height: height,
-      fit: fit,
-      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.white54, size: 40)),
+    return ProtectedMediaGuard(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.network(
+        fullUrl,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image, color: Colors.white54, size: 40)),
+      ),
     );
   }
 
