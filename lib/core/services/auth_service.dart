@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_config.dart';
 import 'wadiq_api_service.dart';
 import 'chat_service.dart';
@@ -75,6 +77,9 @@ class AuthService {
 
   bool get isAuthenticated => _currentUser != null && _currentUser!.id != 'guest_id';
 
+  final ValueNotifier<int> authVersion = ValueNotifier<int>(0);
+  StreamSubscription<AuthState>? _supaAuthSub;
+
   // Temporary password reset verification tokens
   final Map<String, Map<String, dynamic>> _passwordResetCodes = {};
 
@@ -86,7 +91,6 @@ class AuthService {
       await prefs.remove('wadiq_user_session');
       await prefs.setInt('wadiq_purge_test_accounts_v3', 3);
       _currentUser = null;
-      return;
     }
 
     final jsonStr = prefs.getString('wadiq_user_session');
@@ -100,6 +104,107 @@ class AuthService {
         debugPrint('Error restoring user session: $e');
       }
     }
+
+    // Listen to Supabase OAuth state changes (Google & Facebook)
+    final client = SupabaseConfig.client;
+    if (client != null) {
+      final activeSupaUser = client.auth.currentSession?.user;
+      if (activeSupaUser != null && !isAuthenticated) {
+        await syncFromSupabaseUser(activeSupaUser);
+      }
+      _supaAuthSub ??= client.auth.onAuthStateChange.listen((data) {
+        final user = data.session?.user;
+        if (user != null && (data.event == AuthChangeEvent.signedIn || data.event == AuthChangeEvent.initialSession)) {
+          syncFromSupabaseUser(user);
+        }
+      });
+    }
+  }
+
+  Future<bool> signInWithGoogle() => _signInWithOAuthProvider(OAuthProvider.google);
+
+  Future<bool> signInWithFacebook() => _signInWithOAuthProvider(OAuthProvider.facebook);
+
+  Future<bool> _signInWithOAuthProvider(OAuthProvider provider) async {
+    final client = SupabaseConfig.client;
+    if (client == null) {
+      throw StateError('لم يتم إعداد اتصال Supabase لتسجيل الدخول.');
+    }
+    final redirect = kIsWeb ? Uri.base.origin : 'com.wadiq.app.wadiq://login-callback/';
+    return client.auth.signInWithOAuth(
+      provider,
+      redirectTo: redirect,
+      authScreenLaunchMode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
+    );
+  }
+
+  Future<void> syncFromSupabaseUser(User supaUser) async {
+    final meta = supaUser.userMetadata ?? {};
+    final email = (supaUser.email ?? '').trim().toLowerCase();
+    final fullName = (meta['full_name'] ?? meta['name'] ?? email.split('@').first).toString().trim();
+    final avatarUrl = (meta['avatar_url'] ?? meta['picture'])?.toString();
+
+    final client = SupabaseConfig.client;
+    Map<String, dynamic>? existingProfile;
+    if (client != null) {
+      try {
+        existingProfile = await client
+            .from('profiles')
+            .select('*')
+            .eq('id', supaUser.id)
+            .maybeSingle();
+        if (existingProfile == null && email.isNotEmpty) {
+          final rawEmailPrefix = email.split('@').first.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_').toLowerCase();
+          existingProfile = await client
+              .from('profiles')
+              .select('*')
+              .eq('username', rawEmailPrefix)
+              .maybeSingle();
+        }
+      } catch (_) {}
+    }
+
+    if (existingProfile != null) {
+      _currentUser = UserModel.fromMap(existingProfile);
+    } else {
+      final base = email.isNotEmpty
+          ? email.split('@').first
+          : (fullName.isNotEmpty ? fullName : supaUser.id.substring(0, 6));
+      var cleanUsername = base.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_').toLowerCase();
+      if (cleanUsername.isEmpty) cleanUsername = 'user_${supaUser.id.substring(0, 5)}';
+
+      _currentUser = UserModel(
+        id: supaUser.id,
+        username: cleanUsername,
+        fullName: fullName.isNotEmpty ? fullName : cleanUsername,
+        role: 'طالب',
+        bio: 'طالب مسجل في منصة ودق الأكاديمية 🎓',
+        avatarUrl: avatarUrl,
+      );
+
+      if (client != null) {
+        try {
+          await client.from('profiles').upsert({
+            'id': supaUser.id,
+            'username': _currentUser!.username,
+            'full_name': _currentUser!.fullName,
+            'role': _currentUser!.role,
+            'bio': _currentUser!.bio,
+            'avatar_url': avatarUrl,
+          });
+        } catch (_) {}
+      }
+
+      WadiqApiService.instance.logTelegramEvent(
+        channelKey: TelegramStorageChannels.registrations,
+        summary: 'تسجيل عبر OAuth (@${_currentUser!.username})',
+        actor: _currentUser!.username,
+        payload: {'id': supaUser.id, 'email': email, 'provider': supaUser.appMetadata['provider']},
+      );
+    }
+
+    await _persistSession();
+    authVersion.value++;
   }
 
   /// Request a secure 6-digit password reset OTP code
@@ -559,7 +664,11 @@ class AuthService {
     ChatService.instance.resetInMemoryCache();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('wadiq_user_session');
+    try {
+      await SupabaseConfig.client?.auth.signOut();
+    } catch (_) {}
     await WadiqApiService.instance.logoutUser();
+    authVersion.value++;
   }
 
   Future<List<UserModel>> searchUsers(String query) async {

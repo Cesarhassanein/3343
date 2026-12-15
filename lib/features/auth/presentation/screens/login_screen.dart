@@ -721,7 +721,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                           const SizedBox(height: 22),
 
-                          // 4 Social Circular Buttons (Google, Instagram, X, TikTok)
+                          // Only Google & Facebook Social Login Buttons
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -739,33 +739,20 @@ class _LoginScreenState extends State<LoginScreen> {
                                 isDark: _isDarkMode,
                                 onTap: () => _onSocialTap("Google"),
                               ),
-                              const SizedBox(width: 16),
-                              _buildSocialCircle(
-                                icon: Icon(Icons.camera_alt_outlined, color: sageIcon, size: 22),
-                                sageOutline: sageOutline,
-                                isDark: _isDarkMode,
-                                onTap: () => _onSocialTap("Instagram"),
-                              ),
-                              const SizedBox(width: 16),
+                              const SizedBox(width: 24),
                               _buildSocialCircle(
                                 icon: Text(
-                                  "𝕏",
+                                  "f",
                                   style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w800,
                                     color: sageIcon,
+                                    fontFamily: 'sans-serif',
                                   ),
                                 ),
                                 sageOutline: sageOutline,
                                 isDark: _isDarkMode,
-                                onTap: () => _onSocialTap("X"),
-                              ),
-                              const SizedBox(width: 16),
-                              _buildSocialCircle(
-                                icon: Icon(Icons.music_note_rounded, color: sageIcon, size: 23),
-                                sageOutline: sageOutline,
-                                isDark: _isDarkMode,
-                                onTap: () => _onSocialTap("TikTok"),
+                                onTap: () => _onSocialTap("Facebook"),
                               ),
                             ],
                           ),
@@ -795,20 +782,42 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  void _onSocialTap(String provider) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 2),
-        backgroundColor: _isDarkMode ? const Color(0xFF141920) : const Color(0xFFE8EFE9),
-        content: Text(
-          "تسجيل الدخول عبر $provider متاح حالياً عبر اسم المستخدم والرمز المشفر",
-          style: TextStyle(
-            color: _isDarkMode ? Colors.white : const Color(0xFF1C261F),
-            fontSize: 13,
+  Future<void> _onSocialTap(String provider) async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+    try {
+      final ok = provider == 'Google'
+          ? await AuthService.instance.signInWithGoogle()
+          : await AuthService.instance.signInWithFacebook();
+
+      if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 3),
+            backgroundColor: const Color(0xFFD32F2F),
+            content: Text(
+              "تعذر فتح صفحة تسجيل الدخول عبر $provider. تأكد من تفعيل المزود في Supabase.",
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 3),
+          backgroundColor: const Color(0xFFD32F2F),
+          content: Text(
+            "فشل تسجيل الدخول عبر $provider: ${e.toString().replaceFirst('StateError: ', '')}",
+            style: const TextStyle(color: Colors.white, fontSize: 13),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Widget _buildSocialCircle({

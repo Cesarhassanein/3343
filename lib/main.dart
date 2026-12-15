@@ -104,11 +104,14 @@ class WadiqApp extends StatelessWidget {
               return customScreen;
             }
           }
-          return StreamBuilder(
-            stream: SupabaseConfig.client?.auth.onAuthStateChange,
-            builder: (context, _) => AuthService.instance.isAuthenticated
-                ? const MainShellScreen()
-                : const LoginScreen(),
+          return ValueListenableBuilder<int>(
+            valueListenable: AuthService.instance.authVersion,
+            builder: (context, _, __) => StreamBuilder(
+              stream: SupabaseConfig.client?.auth.onAuthStateChange,
+              builder: (context, _) => AuthService.instance.isAuthenticated
+                  ? const MainShellScreen()
+                  : const LoginScreen(),
+            ),
           );
         },
       ),
