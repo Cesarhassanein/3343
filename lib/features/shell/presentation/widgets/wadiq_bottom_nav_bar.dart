@@ -1,6 +1,8 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/wadiq_typography.dart';
+import '../../../../core/services/auth_service.dart';
+import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
 
 class WadiqBottomNavBar extends StatelessWidget {
@@ -30,11 +32,11 @@ class WadiqBottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = _resolveDarkMode();
     final capsuleBg = dark
-        ? const Color(0xFF0E1D2C).withValues(alpha: 0.42)
-        : Colors.white.withValues(alpha: 0.56);
+        ? const Color(0xFF0E1D2C).withValues(alpha: 0.24)
+        : Colors.white.withValues(alpha: 0.36);
     final borderColor = dark
-        ? const Color(0xFF8FB3A4).withValues(alpha: 0.42)
-        : const Color(0xFF628E7A).withValues(alpha: 0.45);
+        ? const Color(0xFF8FB3A4).withValues(alpha: 0.32)
+        : const Color(0xFF628E7A).withValues(alpha: 0.35);
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Directionality(
@@ -77,31 +79,22 @@ class WadiqBottomNavBar extends StatelessWidget {
                   children: [
                     _buildNavItem(
                       index: 0,
-                      icon: Icons.home_rounded,
-                      outlineIcon: Icons.home_outlined,
-                      label: "منشورات",
-                      dark: dark,
-                    ),
-                    _buildNavItem(
-                      index: 1,
-                      icon: Icons.play_arrow_rounded,
-                      outlineIcon: Icons.play_arrow_outlined,
-                      label: "الريلز",
+                      icon: Icons.groups_rounded,
+                      outlineIcon: Icons.groups_outlined,
+                      label: "المجتمع",
                       dark: dark,
                     ),
                     _buildCenterActionButton(dark: dark),
                     _buildNavItem(
-                      index: 2,
+                      index: 1,
                       icon: Icons.chat_bubble_rounded,
                       outlineIcon: Icons.chat_bubble_outline_rounded,
                       label: "المراسلات",
                       dark: dark,
                     ),
-                    _buildNavItem(
-                      index: 3,
-                      icon: Icons.grid_view_rounded,
-                      outlineIcon: Icons.grid_view_outlined,
-                      label: "المزيد",
+                    _buildProfileNavItem(
+                      index: 2,
+                      label: "البروفايل",
                       dark: dark,
                     ),
                   ],
@@ -109,6 +102,76 @@ class WadiqBottomNavBar extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileNavItem({
+    required int index,
+    required String label,
+    required bool dark,
+  }) {
+    final bool isSelected = currentIndex == index;
+    final user = AuthService.instance.currentUser;
+    final Color activeColor = dark ? Colors.white : const Color(0xFF111827);
+    final Color inactiveColor = dark ? const Color(0xFFC4D1DC) : const Color(0xFF374151);
+    final String firstChar = user.fullName.isNotEmpty ? user.fullName[0] : 'و';
+
+    return Expanded(
+      child: InkWell(
+        onTap: () => onTabSelected(index),
+        borderRadius: BorderRadius.circular(24),
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(1.8),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSelected ? activeColor : Colors.white.withValues(alpha: 0.75),
+                      width: isSelected ? 2.0 : 1.4,
+                    ),
+                  ),
+                  child: WadiqAvatar(
+                    fallbackInitial: firstChar,
+                    avatarUrl: user.avatarUrl,
+                    radius: 11,
+                  ),
+                ),
+                Positioned(
+                  bottom: -1,
+                  left: -1,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF3040),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: dark ? const Color(0xFF0E1D2C) : Colors.white, width: 1.2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: WadiqTypography.caption.copyWith(
+                fontSize: 10.5,
+                color: isSelected ? activeColor : inactiveColor,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ),
     );

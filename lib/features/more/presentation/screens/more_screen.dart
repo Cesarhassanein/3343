@@ -9,7 +9,6 @@ import '../../../feed/presentation/screens/saved_posts_screen.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
 import '../../../settings/presentation/screens/security_sessions_screen.dart';
-import '../../../../core/services/update_service.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../study/presentation/screens/how_to_study_screen.dart';
 
@@ -653,14 +652,6 @@ class _MoreScreenState extends State<MoreScreen> {
                           context,
                           MaterialPageRoute(builder: (_) => const SecuritySessionsScreen()),
                         );
-                      },
-                    ),
-                    const Divider(color: WadiqColors.surfaceBorder, height: 1, indent: 56),
-                    _buildSettingsTile(
-                      icon: Icons.system_update_rounded,
-                      title: 'التحقق من التحديثات (الإصدار ${UpdateService.currentVersionName})',
-                      onTap: () {
-                        UpdateService.instance.checkForUpdate(context, silent: false);
                       },
                     ),
                   ],
