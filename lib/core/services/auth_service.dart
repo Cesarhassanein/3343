@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -78,6 +79,8 @@ class AuthService {
   bool get isAuthenticated => _currentUser != null && _currentUser!.id != 'guest_id';
 
   final ValueNotifier<int> authVersion = ValueNotifier<int>(0);
+  StreamSubscription<Uri>? _deepLinkSub;
+  final Set<String> _handledOAuthCodes = {};
   StreamSubscription<AuthState>? _supaAuthSub;
 
   // Temporary password reset verification tokens
@@ -118,7 +121,42 @@ class AuthService {
           syncFromSupabaseUser(user);
         }
       });
+      if (!kIsWeb) {
+        await _initOAuthDeepLinks(client);
+      }
     }
+  }
+
+  Future<void> _initOAuthDeepLinks(SupabaseClient client) async {
+    final appLinks = AppLinks();
+
+    Future<void> handleUri(Uri uri) async {
+      if (uri.scheme != 'com.wadiq.app.wadiq' || uri.host != 'login-callback') return;
+      final code = uri.queryParameters['code'] ?? '';
+      if (code.isNotEmpty) {
+        if (_handledOAuthCodes.contains(code)) return;
+        _handledOAuthCodes.add(code);
+      }
+      // If Supabase's internal handler already created a session for this login, skip duplicate exchange.
+      if (client.auth.currentSession != null && isAuthenticated) return;
+      try {
+        final res = await client.auth.getSessionFromUrl(uri);
+        await syncFromSupabaseUser(res.session.user);
+      } catch (e) {
+        debugPrint('[AuthService] OAuth deep link error: $e');
+      }
+    }
+
+    try {
+      final initialUri = await appLinks.getInitialLink();
+      if (initialUri != null) {
+        await handleUri(initialUri);
+      }
+    } catch (_) {}
+
+    _deepLinkSub ??= appLinks.uriLinkStream.listen((uri) {
+      handleUri(uri);
+    }, onError: (_) {});
   }
 
   Future<bool> signInWithGoogle() => _signInWithOAuthProvider(OAuthProvider.google);
@@ -130,7 +168,7 @@ class AuthService {
     if (client == null) {
       throw StateError('لم يتم إعداد اتصال Supabase لتسجيل الدخول.');
     }
-    final redirect = kIsWeb ? Uri.base.origin : 'com.wadiq.app.wadiq://login-callback/';
+    final redirect = kIsWeb ? Uri.base.origin : 'com.wadiq.app.wadiq://login-callback';
     return client.auth.signInWithOAuth(
       provider,
       redirectTo: redirect,
