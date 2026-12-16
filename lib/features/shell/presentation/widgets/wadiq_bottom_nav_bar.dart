@@ -32,11 +32,11 @@ class WadiqBottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = _resolveDarkMode();
     final capsuleBg = dark
-        ? const Color(0xFF0E1D2C).withValues(alpha: 0.24)
-        : Colors.white.withValues(alpha: 0.36);
+        ? const Color(0xFF0E1D2C).withValues(alpha: 0.28)
+        : Colors.white.withValues(alpha: 0.42);
     final borderColor = dark
-        ? const Color(0xFF8FB3A4).withValues(alpha: 0.32)
-        : const Color(0xFF628E7A).withValues(alpha: 0.35);
+        ? const Color(0xFF8FB3A4).withValues(alpha: 0.36)
+        : const Color(0xFF628E7A).withValues(alpha: 0.38);
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Directionality(
@@ -44,43 +44,43 @@ class WadiqBottomNavBar extends StatelessWidget {
       child: Container(
         color: Colors.transparent,
         padding: EdgeInsets.fromLTRB(
-          16,
+          18,
           4,
-          16,
+          18,
           bottomInset > 0 ? bottomInset + 6 : 12,
         ),
         child: Container(
-          height: 62,
+          height: 64,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(32),
+            borderRadius: BorderRadius.circular(34),
             boxShadow: [
               BoxShadow(
                 color: dark
-                    ? Colors.black.withValues(alpha: 0.22)
+                    ? Colors.black.withValues(alpha: 0.24)
                     : Colors.black.withValues(alpha: 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(32),
+            borderRadius: BorderRadius.circular(34),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
               child: Container(
                 decoration: BoxDecoration(
                   color: capsuleBg,
-                  borderRadius: BorderRadius.circular(32),
+                  borderRadius: BorderRadius.circular(34),
                   border: Border.all(color: borderColor, width: 1.15),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     _buildNavItem(
                       index: 0,
-                      icon: Icons.groups_rounded,
-                      outlineIcon: Icons.groups_outlined,
+                      icon: Icons.explore_rounded,
+                      outlineIcon: Icons.explore_outlined,
                       label: "المجتمع",
                       dark: dark,
                     ),
