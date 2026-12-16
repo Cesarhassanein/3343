@@ -1840,6 +1840,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         return const Icon(Icons.check, size: 13, color: WadiqColors.primaryAmber);
       case MessageStatus.read:
         return const Icon(Icons.done_all, size: 14, color: WadiqColors.primaryAmber);
+      case MessageStatus.failed:
+        return const Icon(Icons.error_outline, size: 14, color: Colors.redAccent);
     }
   }
 

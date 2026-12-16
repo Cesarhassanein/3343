@@ -253,9 +253,41 @@ class SocialManager {
         return true;
       } catch (err) {
         console.error('[SocialManager] markAllAsRead error:', err.message);
+        return false;
       }
     }
-    return true;
+    return false;
+  }
+
+  async markNotificationRead(username, notifId) {
+    const clean = username.replaceAll('@', '').toLowerCase().trim();
+    if (!clean || !notifId || !supabaseAdmin.isConfigured) return false;
+    try {
+      await supabaseAdmin.update(
+        'notifications',
+        { is_read: true },
+        `id=eq.${encodeURIComponent(notifId)}&recipient_username=eq.${clean}`
+      );
+      return true;
+    } catch (err) {
+      console.error('[SocialManager] markNotificationRead error:', err.message);
+      return false;
+    }
+  }
+
+  async deleteNotification(username, notifId) {
+    const clean = username.replaceAll('@', '').toLowerCase().trim();
+    if (!clean || !notifId || !supabaseAdmin.isConfigured) return false;
+    try {
+      await supabaseAdmin.delete(
+        'notifications',
+        `id=eq.${encodeURIComponent(notifId)}&recipient_username=eq.${clean}`
+      );
+      return true;
+    } catch (err) {
+      console.error('[SocialManager] deleteNotification error:', err.message);
+      return false;
+    }
   }
 }
 

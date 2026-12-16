@@ -230,19 +230,22 @@ class _PostPublishSettingsScreenState extends State<PostPublishSettingsScreen> {
       List<String> mediaUrls = [];
       for (int i = 0; i < imagesToUpload.length; i++) {
         final bytes = imagesToUpload[i];
+        if (bytes.length > 25 * 1024 * 1024) {
+          return;
+        }
         try {
           final up = await WadiqApiService.instance.uploadImageBytes(
             bytes,
             fileName: 'post_${DateTime.now().millisecondsSinceEpoch}_$i.jpg',
             ownerUsername: user.username,
           );
-          if (up != null) {
+          if (up != null && up.isNotEmpty) {
             mediaUrls.add(up);
           } else {
-            mediaUrls.add('data:image/jpeg;base64,${base64Encode(bytes)}');
+            return;
           }
         } catch (_) {
-          mediaUrls.add('data:image/jpeg;base64,${base64Encode(bytes)}');
+          return;
         }
       }
 
@@ -254,17 +257,15 @@ class _PostPublishSettingsScreenState extends State<PostPublishSettingsScreen> {
         formattedContent += "\nمع: ${tagged.map((u) => '@$u').join(' ')}";
       }
 
-      await PostService.instance.createPost(
+      final ok = await PostService.instance.createPost(
         content: formattedContent,
         mediaUrls: mediaUrls,
       );
 
-      if (shareStory) {
+      if (ok && shareStory && mediaUrls.isNotEmpty) {
         try {
           await ReelService.instance.createReel(
-            videoUrl: mediaUrls.isNotEmpty
-                ? mediaUrls.first
-                : 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+            videoUrl: mediaUrls.first,
             caption: "مشاركة من المنشور 📝:\n$formattedContent",
           );
         } catch (_) {}

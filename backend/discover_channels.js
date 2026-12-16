@@ -1,7 +1,12 @@
 // Polling script - keeps checking for updates every 3 seconds
 const https = require('https');
+const config = require('./config');
 
-const BOT_TOKEN = '8526582853:AAFAJWAQg2q2SGJhScOaYI65O_-OftjA-RQ';
+const BOT_TOKEN = config.telegram.botToken;
+if (!BOT_TOKEN) {
+  console.error('❌ TELEGRAM_BOT_TOKEN is missing from .env / environment.');
+  process.exit(1);
+}
 
 function callTelegram(method) {
   return new Promise((resolve, reject) => {

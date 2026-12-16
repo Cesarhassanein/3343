@@ -22,15 +22,25 @@ class ProtectedMediaGuard extends StatefulWidget {
 
 class _ProtectedMediaGuardState extends State<ProtectedMediaGuard> {
   bool _wasHidden = false;
+  bool _acquiredProtection = false;
 
   @override
   void initState() {
     super.initState();
     ScreenSecurityService.instance.addListener(_onSecurityChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _acquiredProtection = true;
+      ScreenSecurityService.instance.acquireMediaProtection();
+    });
   }
 
   @override
   void dispose() {
+    if (_acquiredProtection) {
+      ScreenSecurityService.instance.releaseMediaProtection();
+      _acquiredProtection = false;
+    }
     ScreenSecurityService.instance.removeListener(_onSecurityChanged);
     super.dispose();
   }

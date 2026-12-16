@@ -317,40 +317,51 @@ GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
 GRANT ALL ON ALL ROUTINES IN SCHEMA public TO service_role;
 
--- 17. RLS POLICIES
+-- 17. RLS POLICIES (Least-privilege; mutations & private chats require auth.uid() or service_role)
 CREATE POLICY "Public profiles are viewable by everyone" ON public.profiles FOR SELECT USING (true);
-CREATE POLICY "Profiles can be updated by owner or backend" ON public.profiles FOR UPDATE USING (true);
+CREATE POLICY "Profiles can be updated by owner only" ON public.profiles FOR UPDATE USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
 
 CREATE POLICY "Public posts are viewable by everyone" ON public.posts FOR SELECT USING (true);
-CREATE POLICY "Anyone can create posts" ON public.posts FOR INSERT WITH CHECK (true);
+CREATE POLICY "Authenticated users can create own posts" ON public.posts FOR INSERT WITH CHECK (auth.uid() = author_id);
+CREATE POLICY "Authors can update own posts" ON public.posts FOR UPDATE USING (auth.uid() = author_id) WITH CHECK (auth.uid() = author_id);
+CREATE POLICY "Authors can delete own posts" ON public.posts FOR DELETE USING (auth.uid() = author_id);
 
 CREATE POLICY "Public reels are viewable by everyone" ON public.reels FOR SELECT USING (true);
-CREATE POLICY "Anyone can create reels" ON public.reels FOR INSERT WITH CHECK (true);
-CREATE POLICY "Views count can be incremented" ON public.reels FOR UPDATE USING (true);
+CREATE POLICY "Authenticated users can create own reels" ON public.reels FOR INSERT WITH CHECK (auth.uid() = creator_id);
+CREATE POLICY "Creators can update own reels" ON public.reels FOR UPDATE USING (auth.uid() = creator_id) WITH CHECK (auth.uid() = creator_id);
+CREATE POLICY "Creators can delete own reels" ON public.reels FOR DELETE USING (auth.uid() = creator_id);
 
 CREATE POLICY "Public comments are viewable by everyone" ON public.comments FOR SELECT USING (true);
 
 CREATE POLICY "Public follows are viewable by everyone" ON public.follows FOR SELECT USING (true);
-CREATE POLICY "Users can manage follows" ON public.follows FOR INSERT WITH CHECK (true);
-CREATE POLICY "Users can delete follows" ON public.follows FOR DELETE USING (true);
+CREATE POLICY "Users can manage own follows" ON public.follows FOR INSERT WITH CHECK (auth.uid() = follower_id);
+CREATE POLICY "Users can delete own follows" ON public.follows FOR DELETE USING (auth.uid() = follower_id);
 
 CREATE POLICY "Public post likes are viewable by everyone" ON public.post_likes FOR SELECT USING (true);
-CREATE POLICY "Users can insert post likes" ON public.post_likes FOR INSERT WITH CHECK (true);
-CREATE POLICY "Users can delete post likes" ON public.post_likes FOR DELETE USING (true);
+CREATE POLICY "Users can insert own post likes" ON public.post_likes FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can delete own post likes" ON public.post_likes FOR DELETE USING (auth.uid() = user_id);
 
 CREATE POLICY "Public reel likes are viewable by everyone" ON public.reel_likes FOR SELECT USING (true);
-CREATE POLICY "Users can insert reel likes" ON public.reel_likes FOR INSERT WITH CHECK (true);
-CREATE POLICY "Users can delete reel likes" ON public.reel_likes FOR DELETE USING (true);
+CREATE POLICY "Users can insert own reel likes" ON public.reel_likes FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can delete own reel likes" ON public.reel_likes FOR DELETE USING (auth.uid() = user_id);
 
-CREATE POLICY "Users can view saved posts" ON public.saved_posts FOR SELECT USING (true);
-CREATE POLICY "Users can save posts" ON public.saved_posts FOR INSERT WITH CHECK (true);
-CREATE POLICY "Users can unsave posts" ON public.saved_posts FOR DELETE USING (true);
+CREATE POLICY "Users can view own saved posts" ON public.saved_posts FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can save own posts" ON public.saved_posts FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can unsave own posts" ON public.saved_posts FOR DELETE USING (auth.uid() = user_id);
 
-CREATE POLICY "Conversations viewable by everyone" ON public.conversations FOR SELECT USING (true);
-CREATE POLICY "Conversations insertable" ON public.conversations FOR INSERT WITH CHECK (true);
+CREATE POLICY "Participants can view conversations" ON public.conversations FOR SELECT USING (
+    EXISTS (SELECT 1 FROM public.conversation_participants cp WHERE cp.conversation_id = id AND cp.user_id = auth.uid())
+);
+CREATE POLICY "Authenticated users can insert conversations" ON public.conversations FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
 
-CREATE POLICY "Participants viewable" ON public.conversation_participants FOR SELECT USING (true);
-CREATE POLICY "Participants insertable" ON public.conversation_participants FOR INSERT WITH CHECK (true);
+CREATE POLICY "Participants can view membership" ON public.conversation_participants FOR SELECT USING (
+    user_id = auth.uid() OR EXISTS (SELECT 1 FROM public.conversation_participants cp WHERE cp.conversation_id = conversation_id AND cp.user_id = auth.uid())
+);
+CREATE POLICY "Users can join or be added to conversations" ON public.conversation_participants FOR INSERT WITH CHECK (auth.uid() = user_id);
 
-CREATE POLICY "Messages viewable by everyone" ON public.messages FOR SELECT USING (true);
-CREATE POLICY "Messages insertable" ON public.messages FOR INSERT WITH CHECK (true);
+CREATE POLICY "Participants can view messages" ON public.messages FOR SELECT USING (
+    EXISTS (SELECT 1 FROM public.conversation_participants cp WHERE cp.conversation_id = conversation_id AND cp.user_id = auth.uid())
+);
+CREATE POLICY "Participants can insert own messages" ON public.messages FOR INSERT WITH CHECK (
+    auth.uid() = sender_id AND EXISTS (SELECT 1 FROM public.conversation_participants cp WHERE cp.conversation_id = conversation_id AND cp.user_id = auth.uid())
+);

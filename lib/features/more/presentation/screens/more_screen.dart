@@ -1,17 +1,16 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/post_service.dart';
 import '../../../profile/presentation/screens/user_profile_screen.dart';
-import '../../../study/presentation/screens/study_screen.dart';
-import '../../../study/presentation/screens/ai_tutor_screen.dart';
 import '../../../feed/presentation/screens/saved_posts_screen.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
+import '../../../settings/presentation/screens/security_sessions_screen.dart';
 import '../../../../core/services/update_service.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
-import 'all_screens_catalog_screen.dart';
 import '../../../study/presentation/screens/how_to_study_screen.dart';
 
 
@@ -482,72 +481,6 @@ class _MoreScreenState extends State<MoreScreen> {
 
               const SizedBox(height: 16),
 
-              // Screens Catalog Banner
-              InkWell(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const AllScreensCatalogScreen()),
-                  );
-                },
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF2B210E), Color(0xFF141920)],
-                      begin: Alignment.topRight,
-                      end: Alignment.bottomLeft,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: WadiqColors.primaryAmber.withValues(alpha: 0.6), width: 1.2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: WadiqColors.primaryAmber.withValues(alpha: 0.15),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: WadiqColors.primaryAmber.withValues(alpha: 0.2),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.dashboard_customize_rounded, color: WadiqColors.primaryAmber, size: 24),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'معرض جميع شاشات التطبيق (38 صفحة)',
-                              style: WadiqTypography.titleMedium.copyWith(
-                                color: WadiqColors.primaryAmber,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'استعرض والتقط صور لكافة واجهات وأقسام المنصة',
-                              style: WadiqTypography.caption.copyWith(color: WadiqColors.textSecondary, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.arrow_forward_ios_rounded, size: 16, color: WadiqColors.primaryAmber),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
               Text(
                 'الخدمات والأقسام',
                 style: WadiqTypography.titleMedium.copyWith(fontWeight: FontWeight.bold),
@@ -565,30 +498,6 @@ class _MoreScreenState extends State<MoreScreen> {
                 childAspectRatio: 1.35,
                 children: [
                   _buildGridTile(
-                    title: 'المقررات الدراسية',
-                    subtitle: 'المناهج الجامعية والأكاديمية',
-                    icon: Icons.school_rounded,
-                    color: const Color(0xFF3B82F6),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const StudyScreen()),
-                      );
-                    },
-                  ),
-                  _buildGridTile(
-                    title: 'مساعد ودق الذكي',
-                    subtitle: 'شرح المقررات وحل المسائل (AI)',
-                    icon: Icons.auto_awesome_rounded,
-                    color: WadiqColors.primaryAmber,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const AiTutorScreen()),
-                      );
-                    },
-                  ),
-                  _buildGridTile(
                     title: 'المحفوظات',
                     subtitle: 'المنشورات التي قمت بحفظها',
                     icon: Icons.bookmark_rounded,
@@ -598,18 +507,6 @@ class _MoreScreenState extends State<MoreScreen> {
                         context,
                         MaterialPageRoute(builder: (_) => const SavedPostsScreen()),
                       ).then((_) => _loadStats());
-                    },
-                  ),
-                  _buildGridTile(
-                    title: 'الإشعارات والتنبيهات',
-                    subtitle: 'التفاعلات والردود والمتابعات',
-                    icon: Icons.notifications_active_rounded,
-                    color: const Color(0xFF8B5CF6),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-                      );
                     },
                   ),
                 ],
@@ -652,20 +549,59 @@ class _MoreScreenState extends State<MoreScreen> {
 
               const SizedBox(height: 14),
 
-              // Educational Features Grid (6 features)
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _upcomingStudyFeatures.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.25,
-                ),
-                itemBuilder: (context, index) {
-                  return _buildStudyFeatureCard(_upcomingStudyFeatures[index]);
-                },
+              // Educational Features Grid (Blurred + قريباً overlay)
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 5.5, sigmaY: 5.5),
+                      child: AbsorbPointer(
+                        child: Opacity(
+                          opacity: 0.65,
+                          child: GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: _upcomingStudyFeatures.length,
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 12,
+                              crossAxisSpacing: 12,
+                              childAspectRatio: 1.25,
+                            ),
+                            itemBuilder: (context, index) {
+                              return _buildStudyFeatureCard(_upcomingStudyFeatures[index]);
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: WadiqColors.cardSurface.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: WadiqColors.primaryAmber, width: 1.4),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          blurRadius: 12,
+                        ),
+                      ],
+                    ),
+                    child: const Text(
+                      'قريباً',
+                      style: TextStyle(
+                        color: WadiqColors.primaryAmber,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                  ),
+                ],
               ),
 
               const SizedBox(height: 24),
@@ -713,11 +649,9 @@ class _MoreScreenState extends State<MoreScreen> {
                       icon: Icons.security_rounded,
                       title: 'الأمان وإدارة الجلسات',
                       onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: const Text('جلسة الدخول آمنة ومحمية عبر خوادم سوبابيز.'),
-                            backgroundColor: WadiqColors.cardSurface,
-                          ),
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const SecuritySessionsScreen()),
                         );
                       },
                     ),

@@ -39,8 +39,12 @@ const server = http.createServer(async (req, res) => {
 
   let filePath = path.join(WEB_DIR, reqPath);
 
-  // Direct downloads folder support
-  if (reqPath.startsWith('/downloads/')) {
+  if (reqPath === '/admin' || reqPath === '/admin/') {
+    const adminPath = path.join(__dirname, 'public', 'admin', 'index.html');
+    if (fs.existsSync(adminPath)) {
+      filePath = adminPath;
+    }
+  } else if (reqPath.startsWith('/downloads/')) {
     const directPath = path.join(__dirname, reqPath);
     const publicPath = path.join(__dirname, 'public', reqPath);
     if (fs.existsSync(directPath)) {

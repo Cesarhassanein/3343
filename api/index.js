@@ -1,4 +1,6 @@
 const url = require('url');
+const fs = require('fs');
+const path = require('path');
 const apiRouter = require('../backend/routes/api_router');
 
 module.exports = async (req, res) => {
@@ -24,6 +26,14 @@ module.exports = async (req, res) => {
     req.url = targetUrl;
 
     const pathname = (url.parse(req.url).pathname || '/').toLowerCase();
+    if (pathname === '/admin' || pathname === '/admin/') {
+      const adminHtml = path.join(__dirname, '..', 'public', 'admin', 'index.html');
+      if (fs.existsSync(adminHtml)) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
+        res.end(fs.readFileSync(adminHtml, 'utf8'));
+        return;
+      }
+    }
     if (pathname === '/' || pathname === '') {
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=UTF-8',

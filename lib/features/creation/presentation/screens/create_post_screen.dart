@@ -91,6 +91,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   void _publishPost() async {
+    if (_isPublishing) return;
     final text = _contentController.text.trim();
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -105,17 +106,34 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
     // Upload image via backend API → Telegram (Direct binary stream with compression)
     if (_selectedImageBytes != null) {
+      if (_selectedImageBytes!.length > 25 * 1024 * 1024) {
+        if (mounted) {
+          setState(() => _isPublishing = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("حجم الصورة يتجاوز الحد المسموح به (25 ميجابايت)"), backgroundColor: WadiqColors.alert),
+          );
+        }
+        return;
+      }
       final user = AuthService.instance.currentUser;
       final uploadedUrl = await WadiqApiService.instance.uploadImageBytes(
         _selectedImageBytes!,
         fileName: 'post_${DateTime.now().millisecondsSinceEpoch}.jpg',
         ownerUsername: user.username,
       );
-      if (uploadedUrl != null) {
-        mediaUrls.add(uploadedUrl);
-      } else if (_selectedImageBase64 != null) {
-        mediaUrls.add(_selectedImageBase64!);
+      if (uploadedUrl == null || uploadedUrl.isEmpty) {
+        if (mounted) {
+          setState(() => _isPublishing = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("فشل رفع الصورة. تم الاحتفاظ بنص المنشور للمحاولة لاحقاً."),
+              backgroundColor: WadiqColors.alert,
+            ),
+          );
+        }
+        return;
       }
+      mediaUrls.add(uploadedUrl);
     } else if (_selectedImageBase64 != null && _selectedImageBase64!.isNotEmpty) {
       final user = AuthService.instance.currentUser;
       final uploadedUrl = await WadiqApiService.instance.uploadBase64Image(
@@ -123,11 +141,19 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         fileName: 'post_${DateTime.now().millisecondsSinceEpoch}.jpg',
         ownerUsername: user.username,
       );
-      if (uploadedUrl != null) {
-        mediaUrls.add(uploadedUrl);
-      } else {
-        mediaUrls.add(_selectedImageBase64!);
+      if (uploadedUrl == null || uploadedUrl.isEmpty) {
+        if (mounted) {
+          setState(() => _isPublishing = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("فشل رفع الصورة. تم الاحتفاظ بنص المنشور للمحاولة لاحقاً."),
+              backgroundColor: WadiqColors.alert,
+            ),
+          );
+        }
+        return;
       }
+      mediaUrls.add(uploadedUrl);
     } else if (_imageUrlController.text.trim().isNotEmpty) {
       mediaUrls.add(_imageUrlController.text.trim());
     }

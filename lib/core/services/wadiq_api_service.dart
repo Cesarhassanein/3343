@@ -220,9 +220,10 @@ class WadiqApiService {
         return null;
       }
 
+      final headers = await _authHeaders();
       final response = await http.post(
         Uri.parse(_url('/api/media/upload')),
-        headers: {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode({
           'data': base64Data,
           'fileName': fileName,
@@ -534,6 +535,71 @@ class WadiqApiService {
     await clearTokens();
   }
 
+  Future<Map<String, dynamic>> getSessions() async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http
+          .get(Uri.parse(_url('/api/auth/sessions')), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 200 && json['ok'] == true) {
+        return {'ok': true, 'sessions': json['sessions'] ?? [], 'currentSessionId': json['currentSessionId']};
+      }
+      return {'ok': false, 'error': json['error'] ?? 'تعذر جلب الجلسات.'};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> revokeSession(String sessionId) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http
+          .delete(Uri.parse(_url('/api/auth/sessions/$sessionId')), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      return {'ok': res.statusCode == 200 && json['ok'] == true, 'error': json['error'], 'message': json['message']};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> revokeOtherSessions() async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http
+          .post(Uri.parse(_url('/api/auth/sessions/revoke-others')), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      return {'ok': res.statusCode == 200 && json['ok'] == true, 'error': json['error'], 'message': json['message']};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http
+          .post(
+            Uri.parse(_url('/api/auth/change-password')),
+            headers: headers,
+            body: jsonEncode({
+              'currentPassword': currentPassword,
+              'newPassword': newPassword,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      return {'ok': res.statusCode == 200 && json['ok'] == true, 'error': json['error'], 'message': json['message']};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+
   Future<bool> checkUserExists(String username) async {
     try {
       final clean = username.replaceAll('@', '').trim().toLowerCase();
@@ -605,11 +671,12 @@ class WadiqApiService {
 
   Future<bool> saveUserChatToBackend(Map<String, dynamic> chatMap) async {
     try {
+      final headers = await _authHeaders();
       final res = await http.post(
         Uri.parse(_url('/api/storage/user-chats')),
-        headers: {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode(chatMap),
-      ).timeout(const Duration(seconds: 5));
+      ).timeout(const Duration(seconds: 6));
       return res.statusCode == 200;
     } catch (_) {}
     return false;
@@ -617,10 +684,11 @@ class WadiqApiService {
 
   Future<List<Map<String, dynamic>>> fetchUserChatsFromBackend(String username) async {
     try {
+      final headers = await _authHeaders();
       final clean = Uri.encodeComponent(username.replaceAll('@', '').trim().toLowerCase());
       final res = await http
-          .get(Uri.parse(_url('/api/storage/user-chats?username=$clean')))
-          .timeout(const Duration(seconds: 5));
+          .get(Uri.parse(_url('/api/storage/user-chats?username=$clean')), headers: headers)
+          .timeout(const Duration(seconds: 6));
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body) as Map<String, dynamic>;
         if (json['conversations'] is List) {
@@ -633,11 +701,12 @@ class WadiqApiService {
 
   Future<bool> saveChatMessageToBackend(Map<String, dynamic> msgMap) async {
     try {
+      final headers = await _authHeaders();
       final res = await http.post(
         Uri.parse(_url('/api/storage/chat-messages')),
-        headers: {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode(msgMap),
-      ).timeout(const Duration(seconds: 5));
+      ).timeout(const Duration(seconds: 6));
       return res.statusCode == 200;
     } catch (_) {}
     return false;
@@ -645,10 +714,11 @@ class WadiqApiService {
 
   Future<List<Map<String, dynamic>>> fetchChatMessagesFromBackend(String conversationId) async {
     try {
+      final headers = await _authHeaders();
       final clean = Uri.encodeComponent(conversationId);
       final res = await http
-          .get(Uri.parse(_url('/api/storage/chat-messages?conversationId=$clean')))
-          .timeout(const Duration(seconds: 5));
+          .get(Uri.parse(_url('/api/storage/chat-messages?conversationId=$clean')), headers: headers)
+          .timeout(const Duration(seconds: 6));
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body) as Map<String, dynamic>;
         if (json['messages'] is List) {
@@ -681,15 +751,16 @@ class WadiqApiService {
     String? name,
   }) async {
     try {
+      final headers = await _authHeaders();
       final res = await http.post(
         Uri.parse(_url('/api/storage/join-chat')),
-        headers: {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode({
           'conversationId': conversationId,
           'username': username.replaceAll('@', '').trim().toLowerCase(),
           if (name != null) 'name': name,
         }),
-      ).timeout(const Duration(seconds: 5));
+      ).timeout(const Duration(seconds: 6));
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body) as Map<String, dynamic>;
         if (json['conversation'] is Map) {
@@ -707,16 +778,72 @@ class WadiqApiService {
     bool add = true,
   }) async {
     try {
+      final headers = await _authHeaders();
       final res = await http.post(
         Uri.parse(_url('/api/storage/react-message')),
-        headers: {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode({
           'conversationId': conversationId,
           'messageId': messageId,
           'emoji': emoji,
           'add': add,
         }),
-      ).timeout(const Duration(seconds: 5));
+      ).timeout(const Duration(seconds: 6));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> deleteChatMessageOnBackend(String conversationId, String messageId) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.delete(
+        Uri.parse(_url('/api/storage/chat-messages?conversationId=${Uri.encodeComponent(conversationId)}&messageId=${Uri.encodeComponent(messageId)}')),
+        headers: headers,
+      ).timeout(const Duration(seconds: 6));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> editChatMessageOnBackend(String conversationId, String messageId, String newContent) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.patch(
+        Uri.parse(_url('/api/storage/chat-messages')),
+        headers: headers,
+        body: jsonEncode({
+          'conversationId': conversationId,
+          'messageId': messageId,
+          'content': newContent,
+        }),
+      ).timeout(const Duration(seconds: 6));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> markChatReadOnBackend(String conversationId) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/storage/chat-read')),
+        headers: headers,
+        body: jsonEncode({'conversationId': conversationId}),
+      ).timeout(const Duration(seconds: 6));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> leaveChatOnBackend(String conversationId) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/storage/leave-chat')),
+        headers: headers,
+        body: jsonEncode({'conversationId': conversationId}),
+      ).timeout(const Duration(seconds: 6));
       return res.statusCode == 200;
     } catch (_) {}
     return false;
@@ -831,6 +958,40 @@ class WadiqApiService {
           'targetType': targetType,
           'targetId': targetId,
         }),
+      ).timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> markAllNotificationsRead() async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(Uri.parse(_url('/api/notifications/read-all')), headers: headers)
+          .timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> markNotificationRead(String notifId) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/notifications/${Uri.encodeComponent(notifId)}/read')),
+        headers: headers,
+      ).timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> deleteNotification(String notifId) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.delete(
+        Uri.parse(_url('/api/notifications/${Uri.encodeComponent(notifId)}')),
+        headers: headers,
       ).timeout(const Duration(seconds: 5));
       return res.statusCode == 200;
     } catch (_) {}

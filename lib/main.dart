@@ -7,6 +7,7 @@ import 'core/services/wadiq_api_service.dart';
 import 'core/services/chat_settings_service.dart';
 import 'core/services/reels_settings_service.dart';
 import 'core/services/screen_security_service.dart';
+import 'core/services/feature_flag_service.dart';
 import 'core/utils/picker_initializer.dart';
 import 'features/shell/presentation/screens/main_shell_screen.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
@@ -21,6 +22,7 @@ void main() async {
   await ChatSettingsService.instance.init();
   await ReelsSettingsService.instance.init();
   await ScreenSecurityService.instance.init();
+  FeatureFlagService.instance.refresh();
   runApp(const WadiqApp());
 }
 

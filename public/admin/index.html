@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة تحكم إدارة منصة ودق</title>
+  <style>
+    :root { --bg:#0d0d0f; --card:#17181c; --border:#2a2c33; --amber:#ff6b35; --text:#f4f4f6; --muted:#9aa0a6; --danger:#ef4444; --ok:#10b981; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); }
+    .container { max-width:1180px; margin:0 auto; padding:20px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:16px; }
+    h1,h2,h3 { margin:0 0 12px; }
+    input, button { padding:10px 14px; border-radius:10px; border:1px solid var(--border); background:#111216; color:var(--text); }
+    button { background:var(--amber); color:#000; font-weight:700; cursor:pointer; border:none; }
+    button.danger { background:var(--danger); color:#fff; }
+    button.secondary { background:#23252d; color:var(--text); border:1px solid var(--border); }
+    .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
+    .stat { background:#121318; border:1px solid var(--border); border-radius:12px; padding:14px; text-align:center; }
+    .stat .val { font-size:26px; font-weight:800; color:var(--amber); }
+    .row { display:flex; gap:10px; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--border); }
+    .row:last-child { border-bottom:none; }
+    .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+    .hidden { display:none; }
+    .badge { padding:4px 10px; border-radius:99px; font-size:12px; font-weight:700; }
+    .badge.ok { background:rgba(16,185,129,.18); color:var(--ok); }
+    .badge.bad { background:rgba(239,68,68,.18); color:var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="loginBox" class="card" style="max-width:420px;margin:80px auto;">
+      <h2>لوحة تحكم إدارة ودق</h2>
+      <p style="color:var(--muted);font-size:13px;">دخول مخصص للإدارة فقط (منفصل تماماً عن حسابات المستخدمين)</p>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px;">
+        <input id="admUser" placeholder="اسم مستخدم الإدارة" value="wadiq_admin">
+        <input id="admPass" type="password" placeholder="كلمة مرور الإدارة">
+        <button onclick="login()">تسجيل الدخول</button>
+        <div id="loginErr" style="color:var(--danger);font-size:13px;"></div>
+      </div>
+    </div>
+
+    <div id="dashBox" class="hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h1>لوحة تحكم منصة ودق</h1>
+        <button class="secondary" onclick="logout()">تسجيل خروج</button>
+      </div>
+
+      <div class="grid" id="statsGrid"></div>
+
+      <div class="card" style="margin-top:16px;">
+        <h3>تشغيل وإيقاف الميزات (Feature Flags)</h3>
+        <div id="flagsBox"></div>
+      </div>
+
+      <div class="tabs">
+        <button onclick="showTab('users')">المستخدمون</button>
+        <button onclick="showTab('posts')">المنشورات</button>
+        <button onclick="showTab('reels')">الريلز</button>
+        <button onclick="showTab('spaces')">المجموعات والقنوات</button>
+        <button onclick="showTab('reports')">البلاغات</button>
+        <button onclick="showTab('logs')">سجل الإدارة</button>
+      </div>
+
+      <div id="tabContent" class="card"></div>
+    </div>
+  </div>
+
+  <script>
+    let token = localStorage.getItem('wadiq_admin_token') || '';
+    const FLAG_LABELS = {
+      messaging: 'المراسلات',
+      posts: 'المنشورات',
+      reels: 'الريلز',
+      publishing: 'النشر وإنشاء المحتوى',
+      groups: 'المجموعات',
+      channels: 'القنوات'
+    };
+
+    async function api(path, method = 'GET', body = null) {
+      const res = await fetch(path, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: body ? JSON.stringify(body) : null
+      });
+      return res.json();
+    }
+
+    async function login() {
+      const username = document.getElementById('admUser').value;
+      const password = document.getElementById('admPass').value;
+      const r = await api('/api/admin/login', 'POST', { username, password });
+      if (r.ok && r.token) {
+        token = r.token;
+        localStorage.setItem('wadiq_admin_token', token);
+        initDash();
+      } else {
+        document.getElementById('loginErr').textContent = r.error || 'فشل تسجيل الدخول';
+      }
+    }
+
+    function logout() {
+      token = '';
+      localStorage.removeItem('wadiq_admin_token');
+      location.reload();
+    }
+
+    async function initDash() {
+      const stats = await api('/api/admin/stats');
+      if (!stats.ok) {
+        document.getElementById('loginBox').classList.remove('hidden');
+        document.getElementById('dashBox').classList.add('hidden');
+        return;
+      }
+      document.getElementById('loginBox').classList.add('hidden');
+      document.getElementById('dashBox').classList.remove('hidden');
+
+      document.getElementById('statsGrid').innerHTML = `
+        <div class="stat"><div class="val">${stats.usersCount}</div><div>المستخدمون</div></div>
+        <div class="stat"><div class="val">${stats.activeSessionsCount}</div><div>الجلسات النشطة</div></div>
+        <div class="stat"><div class="val">${stats.postsCount}</div><div>المنشورات</div></div>
+        <div class="stat"><div class="val">${stats.reelsCount}</div><div>الريلز</div></div>
+        <div class="stat"><div class="val">${stats.spacesCount}</div><div>المجموعات والقنوات</div></div>
+        <div class="stat"><div class="val">${stats.reportsCount}</div><div>البلاغات</div></div>
+      `;
+
+      renderFlags(stats.flags || {});
+      showTab('users');
+    }
+
+    function renderFlags(flags) {
+      const box = document.getElementById('flagsBox');
+      box.innerHTML = Object.keys(FLAG_LABELS).map(k => {
+        const on = flags[k] !== false;
+        return `<div class="row">
+          <div><strong>${FLAG_LABELS[k]}</strong> <span class="badge ${on ? 'ok' : 'bad'}">${on ? 'مفعّل' : 'متوقف'}</span></div>
+          <button class="${on ? 'danger' : ''}" onclick="toggleFlag('${k}', ${!on})">${on ? 'إيقاف' : 'تشغيل'}</button>
+        </div>`;
+      }).join('');
+    }
+
+    async function toggleFlag(key, enabled) {
+      const r = await api('/api/admin/feature-flags', 'POST', { key, enabled });
+      if (r.ok) renderFlags(r.flags);
+    }
+
+    async function setUserStatus(username, status) {
+      await api('/api/admin/user-status', 'POST', { username, status });
+      showTab('users');
+    }
+
+    async function delPost(id) {
+      await api('/api/admin/posts/' + encodeURIComponent(id), 'DELETE');
+      showTab('posts');
+    }
+
+    async function delReel(id) {
+      await api('/api/admin/reels/' + encodeURIComponent(id), 'DELETE');
+      showTab('reels');
+    }
+
+    async function showTab(tab) {
+      const el = document.getElementById('tabContent');
+      el.innerHTML = 'جاري التحميل...';
+      if (tab === 'users') {
+        const r = await api('/api/admin/users');
+        el.innerHTML = (r.users || []).map(u => `
+          <div class="row">
+            <div><strong>${u.full_name}</strong> (@${u.username}) <span class="badge ${u.accountStatus === 'active' ? 'ok' : 'bad'}">${u.accountStatus}</span></div>
+            <div style="display:flex;gap:6px;">
+              <button class="danger" onclick="setUserStatus('${u.username}','banned')">حظر</button>
+              <button class="secondary" onclick="setUserStatus('${u.username}','suspended')">إيقاف</button>
+              <button onclick="setUserStatus('${u.username}','active')">تفعيل</button>
+            </div>
+          </div>`).join('') || 'لا يوجد مستخدمون.';
+      } else if (tab === 'posts') {
+        const r = await api('/api/admin/posts');
+        el.innerHTML = (r.posts || []).map(p => `
+          <div class="row">
+            <div><strong>@${p.author_username}</strong>: ${(p.content || '').slice(0, 90)}</div>
+            <button class="danger" onclick="delPost('${p.id}')">حذف</button>
+          </div>`).join('') || 'لا توجد منشورات.';
+      } else if (tab === 'reels') {
+        const r = await api('/api/admin/reels');
+        el.innerHTML = (r.reels || []).map(p => `
+          <div class="row">
+            <div><strong>@${p.creator_username}</strong>: ${(p.caption || '').slice(0, 90)}</div>
+            <button class="danger" onclick="delReel('${p.id}')">حذف</button>
+          </div>`).join('') || 'لا توجد ريلز.';
+      } else if (tab === 'spaces') {
+        const r = await api('/api/admin/spaces');
+        el.innerHTML = (r.spaces || []).map(s => `
+          <div class="row">
+            <div><strong>${s.name || s.id}</strong> (${s.is_channel ? 'قناة' : 'مجموعة'}) — المالك: @${s.owner_username || '-'}</div>
+          </div>`).join('') || 'لا توجد مجموعات أو قنوات.';
+      } else if (tab === 'reports') {
+        const r = await api('/api/admin/reports');
+        el.innerHTML = (r.reports || []).map(rp => `
+          <div class="row"><div>${rp.target_type}: ${rp.target_id} — ${rp.reason || ''}</div></div>`).join('') || 'لا توجد بلاغات.';
+      } else if (tab === 'logs') {
+        const r = await api('/api/admin/audit-logs');
+        el.innerHTML = (r.logs || []).map(l => `
+          <div class="row"><div><strong>${l.action}</strong> | ${l.target} | ${l.admin} | ${l.createdAt}</div></div>`).join('') || 'لا يوجد سجل.';
+      }
+    }
+
+    if (token) initDash();
+  </script>
+</body>
+</html>

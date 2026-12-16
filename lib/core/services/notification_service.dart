@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'auth_service.dart';
 import 'wadiq_api_service.dart';
 import 'chat_service.dart';
@@ -77,78 +78,31 @@ class NotificationService {
 
     try {
       final list = await WadiqApiService.instance.getNotifications(currentUsername);
-      if (list.isNotEmpty) {
-        _notifications.clear();
-        for (final item in list) {
-          _notifications.add(WadiqNotification(
-            id: item['id']?.toString() ?? 'notif_${DateTime.now().millisecondsSinceEpoch}',
-            type: item['type']?.toString() ?? 'system',
-            title: item['title']?.toString() ?? 'إشعار جديد',
-            body: item['body']?.toString() ?? '',
-            time: item['time']?.toString() ?? 'الآن',
-            isUnread: item['isUnread'] == true,
-            targetType: item['targetType']?.toString(),
-            targetId: item['targetId']?.toString(),
-            createdAt: DateTime.tryParse(item['createdAt']?.toString() ?? '') ?? DateTime.now(),
-          ));
-        }
+      _notifications.clear();
+      for (final item in list) {
+        _notifications.add(WadiqNotification(
+          id: item['id']?.toString() ?? 'notif_${DateTime.now().millisecondsSinceEpoch}',
+          type: item['type']?.toString() ?? 'system',
+          title: item['title']?.toString() ?? 'إشعار جديد',
+          body: item['body']?.toString() ?? '',
+          time: item['time']?.toString() ?? 'الآن',
+          isUnread: item['isUnread'] == true,
+          targetType: item['targetType']?.toString(),
+          targetId: item['targetId']?.toString(),
+          createdAt: DateTime.tryParse(item['createdAt']?.toString() ?? '') ?? DateTime.now(),
+        ));
       }
     } catch (_) {}
-
-    if (_notifications.isEmpty) {
-      _notifications.addAll([
-        WadiqNotification(
-          id: 'notif_1',
-          type: 'like',
-          title: 'إعجاب جديد ❤️',
-          body: 'أعجب أحمد إبراهيم بمقطع الريلز الخاص بك.',
-          time: 'منذ 5 د',
-          isUnread: true,
-          createdAt: DateTime.now().subtract(const Duration(minutes: 5)),
-        ),
-        WadiqNotification(
-          id: 'notif_2',
-          type: 'comment',
-          title: 'تعليق جديد 💬',
-          body: 'علقت مريم الهاشمي: "شرح ممتاز جداً ومفيد للجميع، شكراً جزيلاً!"',
-          time: 'منذ 25 د',
-          isUnread: true,
-          createdAt: DateTime.now().subtract(const Duration(minutes: 25)),
-        ),
-        WadiqNotification(
-          id: 'notif_3',
-          type: 'follow',
-          title: 'متابع جديد 👤',
-          body: 'بدأ سجاد علي بمتابعة حسابك الأكاديمي.',
-          time: 'منذ ساعتين',
-          isUnread: false,
-          createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-        ),
-        WadiqNotification(
-          id: 'notif_4',
-          type: 'post_update',
-          title: 'تحديث المحتوى 📚',
-          body: 'نشر د. عمر فاروق محاضرة جديدة في هندسة البرمجيات.',
-          time: 'أمس',
-          isUnread: false,
-          createdAt: DateTime.now().subtract(const Duration(days: 1)),
-        ),
-        WadiqNotification(
-          id: 'notif_5',
-          type: 'system',
-          title: 'نظام ودق المباشر 🔔',
-          body: 'تم تفعيل التنبيهات الخارجية بنجاح لتصلك حتى عند إغلاق التطبيق.',
-          time: 'منذ يومين',
-          isUnread: false,
-          createdAt: DateTime.now().subtract(const Duration(days: 2)),
-        ),
-      ]);
-    }
   }
 
   Future<bool> requestSystemNotificationsPermission() async {
-    debugPrint('[NotificationService] System notifications permission enabled');
-    return true;
+    try {
+      const channel = MethodChannel('com.wadiq.app/notifications');
+      final granted = await channel.invokeMethod<bool>('requestPermission');
+      return granted == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Send notification to a specific target user (e.g. author of a post or reel)
@@ -211,17 +165,27 @@ class NotificationService {
     _notifications.insert(0, notif);
   }
 
-  void markAllAsRead() {
+  Future<void> markAllAsRead() async {
     for (var n in _notifications) {
       n.isUnread = false;
     }
+    await WadiqApiService.instance.markAllNotificationsRead();
   }
 
-  void markAsRead(String id) {
+  Future<void> markAsRead(String id) async {
     final idx = _notifications.indexWhere((n) => n.id == id);
     if (idx != -1) {
       _notifications[idx].isUnread = false;
     }
+    await WadiqApiService.instance.markNotificationRead(id);
+  }
+
+  Future<bool> deleteNotification(String id) async {
+    final ok = await WadiqApiService.instance.deleteNotification(id);
+    if (ok) {
+      _notifications.removeWhere((n) => n.id == id);
+    }
+    return ok;
   }
 
   List<WadiqNotification> getByCategory(String category) {

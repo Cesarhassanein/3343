@@ -365,8 +365,17 @@ class ReelService {
         var combined = merged.values.toList();
         combined.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-        // Filter out not-interested reels
-        combined = combined.where((r) => !_notInterestedIds.contains(r.id)).toList();
+        // Filter out not-interested reels and any legacy demo sample URLs
+        combined = combined.where((r) {
+          if (_notInterestedIds.contains(r.id)) return false;
+          final v = r.videoUrl.toLowerCase();
+          if (v.isEmpty ||
+              v.contains('commondatastorage.googleapis.com/gtv-videos-bucket/sample') ||
+              v.contains('flutter.github.io/assets-for-api-docs')) {
+            return false;
+          }
+          return true;
+        }).toList();
 
         for (var r in combined) {
           r.isLiked = _likedReelIds.contains(r.id);
@@ -422,11 +431,18 @@ class ReelService {
     return all.where((r) => r.creatorUsername.toLowerCase() == clean).toList();
   }
 
+  final Set<String> _viewedReelIds = {};
+
   Future<bool> createReel({
     required String videoUrl,
     String? caption,
     String soundTitle = 'الصوت الأصلي',
   }) async {
+    final cleanUrl = videoUrl.trim();
+    if (cleanUrl.isEmpty ||
+        cleanUrl.contains('commondatastorage.googleapis.com/gtv-videos-bucket/sample')) {
+      return false;
+    }
     final user = AuthService.instance.currentUser;
     final now = DateTime.now();
 
@@ -434,7 +450,7 @@ class ReelService {
       id: 'reel_${now.millisecondsSinceEpoch}',
       creatorName: user.fullName,
       creatorUsername: user.username,
-      videoUrl: videoUrl.trim(),
+      videoUrl: cleanUrl,
       caption: caption?.trim(),
       soundTitle: soundTitle,
       isVerified: false,
@@ -442,12 +458,31 @@ class ReelService {
       createdAt: now,
     );
 
+    final client = SupabaseConfig.client;
+    if (client != null) {
+      try {
+        final uuidRegex = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+        await client.from('reels').insert({
+          if (uuidRegex.hasMatch(user.id)) 'creator_id': user.id,
+          'creator_name': user.fullName,
+          'creator_username': user.username,
+          'video_url': cleanUrl,
+          'caption': caption?.trim(),
+          'sound_title': soundTitle,
+          'created_at': now.toIso8601String(),
+        });
+      } catch (e) {
+        debugPrint('Error inserting reel to Supabase: $e');
+        return false;
+      }
+    }
+
     _localReels.insert(0, newReel);
     WadiqApiService.instance.logTelegramEvent(
       channelKey: TelegramStorageChannels.reelsVideos,
       summary: 'فيديو ريلز جديد',
       actor: user.username,
-      payload: {'id': newReel.id, 'videoUrl': videoUrl.trim(), 'caption': caption?.trim()},
+      payload: {'id': newReel.id, 'videoUrl': cleanUrl, 'caption': caption?.trim()},
     );
     WadiqApiService.instance.logTelegramEvent(
       channelKey: TelegramStorageChannels.reelsAudio,
@@ -456,26 +491,31 @@ class ReelService {
       payload: {'reelId': newReel.id, 'soundTitle': soundTitle},
     );
 
+    return true;
+  }
+
+  Future<bool> deleteReel(String reelId) async {
+    final user = AuthService.instance.currentUser;
     final client = SupabaseConfig.client;
     if (client != null) {
       try {
-        await client.from('reels').insert({
-          'creator_name': user.fullName,
-          'creator_username': user.username,
-          'video_url': videoUrl.trim(),
-          'caption': caption?.trim(),
-          'sound_title': soundTitle,
-          'created_at': now.toIso8601String(),
-        });
+        await client
+            .from('reels')
+            .delete()
+            .eq('id', reelId)
+            .eq('creator_username', user.username);
       } catch (e) {
-        debugPrint('Error inserting reel to Supabase: $e');
+        debugPrint('Delete reel error: $e');
+        return false;
       }
     }
-
+    _localReels.removeWhere((r) => r.id == reelId && r.creatorUsername.toLowerCase() == user.username.toLowerCase());
     return true;
   }
 
   void incrementViews(ReelModel reel) {
+    if (_viewedReelIds.contains(reel.id)) return;
+    _viewedReelIds.add(reel.id);
     reel.viewsCount += 1;
     final client = SupabaseConfig.client;
     if (client != null) {

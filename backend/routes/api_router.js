@@ -8,28 +8,18 @@ const webhookHandler = require('../telegram/webhook_handler');
 const authManager = require('../auth/auth_manager');
 const tokenManager = require('../auth/token_manager');
 const socialManager = require('../social/social_manager');
+const chatManager = require('../chat/chat_manager');
+const adminManager = require('../admin/admin_manager');
 const supabaseAdmin = require('../database/supabase_admin');
 const config = require('../config');
-
-// Persistent chat & message backup store (survives logout/login across sessions)
-const CHAT_STORE_PATH = path.join(config.cache.dir, 'wadiq_chats_backup.json');
-const _chatStore = { conversations: {}, messages: {} };
-try {
-  if (fs.existsSync(CHAT_STORE_PATH)) {
-    const raw = JSON.parse(fs.readFileSync(CHAT_STORE_PATH, 'utf8'));
-    if (raw && typeof raw === 'object') {
-      _chatStore.conversations = raw.conversations || {};
-      _chatStore.messages = raw.messages || {};
-    }
-  }
-} catch (_) {}
-
-function _saveChatStore() {
-  try {
-    fs.mkdirSync(path.dirname(CHAT_STORE_PATH), { recursive: true });
-    fs.writeFileSync(CHAT_STORE_PATH, JSON.stringify(_chatStore));
-  } catch (_) {}
-}
+const {
+  checkRateLimit,
+  getCorsHeaders,
+  getVerifiedAuth,
+  requireAuth,
+  validateUpload,
+  logSecurityEvent,
+} = require('../auth/security_middleware');
 
 // Helper to read JSON body (compatible with both raw HTTP streams and Vercel/Express parsed bodies)
 function readJsonBody(req) {
@@ -87,21 +77,45 @@ function readBinaryBody(req, maxSizeBytes = 50 * 1024 * 1024) {
   });
 }
 
-function sendJson(res, statusCode, data) {
+function sendJson(res, statusCode, data, req = null) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=UTF-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Range',
+    ...getCorsHeaders(req),
   });
   res.end(JSON.stringify(data));
 }
 
-function getAuthUser(req) {
-  const authHeader = req.headers['authorization'] || '';
-  if (!authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.substring(7).trim();
-  return tokenManager.verifyAccessToken(token);
+function canAccessConversation(convId, conv, username) {
+  const uname = String(username || '').replace(/^@/, '').trim().toLowerCase();
+  if (!uname || !convId) return false;
+  if (convId.startsWith('direct_')) {
+    const parts = convId.substring('direct_'.length).split('_').map(p => p.toLowerCase());
+    return parts.includes(uname);
+  }
+  if (!conv) return convId.startsWith('channel_') || convId.startsWith('group_');
+  const banned = Array.isArray(conv.banned_usernames) ? conv.banned_usernames.map(m => String(m).toLowerCase()) : [];
+  if (banned.includes(uname)) return false;
+  if (conv.is_channel) return true;
+  const owner = String(conv.owner_username || '').toLowerCase();
+  const members = Array.isArray(conv.member_usernames) ? conv.member_usernames.map(m => String(m).toLowerCase()) : [];
+  const admins = Array.isArray(conv.admin_usernames) ? conv.admin_usernames.map(m => String(m).toLowerCase()) : [];
+  return owner === uname || members.includes(uname) || admins.includes(uname);
+}
+
+function canPostInConversation(convId, conv, username) {
+  const uname = String(username || '').replace(/^@/, '').trim().toLowerCase();
+  if (!canAccessConversation(convId, conv, uname)) return false;
+  if (convId.startsWith('channel_') || (conv && conv.is_channel)) {
+    if (!conv) return true; // Newly created channel being initialized by creator
+    const owner = String(conv.owner_username || '').toLowerCase();
+    const admins = Array.isArray(conv.admin_usernames) ? conv.admin_usernames.map(m => String(m).toLowerCase()) : [];
+    return !owner || owner === uname || admins.includes(uname);
+  }
+  if (conv && Array.isArray(conv.restricted_usernames)) {
+    const restricted = conv.restricted_usernames.map(m => String(m).toLowerCase());
+    if (restricted.includes(uname)) return false;
+  }
+  return true;
 }
 
 class ApiRouter {
@@ -113,9 +127,7 @@ class ApiRouter {
     // CORS preflight
     if (method === 'OPTIONS') {
       res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Range',
+        ...getCorsHeaders(req),
         'Access-Control-Max-Age': '86400',
       });
       res.end();
@@ -144,6 +156,103 @@ class ApiRouter {
           queueStats: telegramService.queue.getStats(),
           timestamp: new Date().toISOString(),
         });
+        return true;
+      }
+
+      // 1b. Public Feature Flags: GET /api/features
+      if (pathname === '/api/features' && method === 'GET') {
+        sendJson(res, 200, { ok: true, flags: adminManager.getFeatureFlags() });
+        return true;
+      }
+
+      // 1c. Admin Auth & Dashboard API (Completely isolated from normal user auth)
+      if (pathname === '/api/admin/login' && method === 'POST') {
+        const rl = checkRateLimit(`admin_login:${clientIp}`, 5, 15 * 60 * 1000);
+        if (!rl.allowed) {
+          sendJson(res, 429, { ok: false, error: 'محاولات دخول إدارية كثيرة جداً.' });
+          return true;
+        }
+        const body = await readJsonBody(req);
+        try {
+          const result = adminManager.loginAdmin(body.username, body.password);
+          sendJson(res, 200, { ok: true, ...result });
+        } catch (err) {
+          logSecurityEvent('admin_login_failed', { ip: clientIp });
+          sendJson(res, 401, { ok: false, error: err.message });
+        }
+        return true;
+      }
+
+      if (pathname.startsWith('/api/admin/')) {
+        const admin = adminManager.verifyAdminToken(req);
+        if (!admin) {
+          logSecurityEvent('unauthorized_admin_access', { path: pathname, ip: clientIp });
+          sendJson(res, 403, { ok: false, error: 'غير مصرح. صلاحيات الإدارة مطلوبة.' });
+          return true;
+        }
+        if (pathname === '/api/admin/stats' && method === 'GET') {
+          const stats = await adminManager.getStats();
+          sendJson(res, 200, { ok: true, ...stats });
+          return true;
+        }
+        if (pathname === '/api/admin/users' && method === 'GET') {
+          const users = await adminManager.listUsers();
+          sendJson(res, 200, { ok: true, users });
+          return true;
+        }
+        if (pathname === '/api/admin/user-status' && method === 'POST') {
+          const body = await readJsonBody(req);
+          const status = await adminManager.setUserStatus(body.username, body.status, body.reason, admin.username);
+          sendJson(res, 200, { ok: true, status });
+          return true;
+        }
+        if (pathname === '/api/admin/feature-flags' && method === 'GET') {
+          sendJson(res, 200, { ok: true, flags: adminManager.getFeatureFlags() });
+          return true;
+        }
+        if (pathname === '/api/admin/feature-flags' && method === 'POST') {
+          const body = await readJsonBody(req);
+          const flags = adminManager.setFeatureFlag(body.key, body.enabled, admin.username);
+          sendJson(res, 200, { ok: true, flags });
+          return true;
+        }
+        if (pathname === '/api/admin/posts' && method === 'GET') {
+          const posts = await adminManager.listPosts();
+          sendJson(res, 200, { ok: true, posts });
+          return true;
+        }
+        const admDelPost = pathname.match(/^\/api\/admin\/posts\/([^/]+)$/);
+        if (admDelPost && method === 'DELETE') {
+          await adminManager.deletePost(admDelPost[1], admin.username);
+          sendJson(res, 200, { ok: true });
+          return true;
+        }
+        if (pathname === '/api/admin/reels' && method === 'GET') {
+          const reels = await adminManager.listReels();
+          sendJson(res, 200, { ok: true, reels });
+          return true;
+        }
+        const admDelReel = pathname.match(/^\/api\/admin\/reels\/([^/]+)$/);
+        if (admDelReel && method === 'DELETE') {
+          await adminManager.deleteReel(admDelReel[1], admin.username);
+          sendJson(res, 200, { ok: true });
+          return true;
+        }
+        if (pathname === '/api/admin/spaces' && method === 'GET') {
+          const spaces = await chatManager.searchPublicSpaces('');
+          sendJson(res, 200, { ok: true, spaces });
+          return true;
+        }
+        if (pathname === '/api/admin/reports' && method === 'GET') {
+          const reports = await adminManager.listReports();
+          sendJson(res, 200, { ok: true, reports });
+          return true;
+        }
+        if (pathname === '/api/admin/audit-logs' && method === 'GET') {
+          sendJson(res, 200, { ok: true, logs: adminManager.auditLogs });
+          return true;
+        }
+        sendJson(res, 404, { ok: false, error: 'Admin endpoint not found' });
         return true;
       }
 
@@ -271,21 +380,39 @@ class ApiRouter {
 
       // 2. Media Upload: POST /api/media/upload (Base64 JSON legacy compatibility)
       if (pathname === '/api/media/upload' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        if (!adminManager.isFeatureEnabled('publishing')) {
+          sendJson(res, 403, { ok: false, featureDisabled: true, error: 'ميزة النشر ورفع المحتوى متوقفة مؤقتاً من قبل الإدارة.' });
+          return true;
+        }
+
+        const rl = checkRateLimit(`upload:${auth.sub}`, 30, 15 * 60 * 1000);
+        if (!rl.allowed) {
+          sendJson(res, 429, { ok: false, error: 'تم تجاوز حد رفع الملفات. حاول لاحقاً.' });
+          return true;
+        }
+
         const body = await readJsonBody(req);
         if (!body.data) {
           sendJson(res, 400, { error: 'Missing media data (Base64 string required)' });
           return true;
         }
 
-        const auth = getAuthUser(req);
-        const owner = auth ? auth.username : (body.ownerUsername || 'anon');
+        const base64Clean = String(body.data).replace(/^data:[^;]+;base64,/, '');
+        const approxSize = Math.floor((base64Clean.length * 3) / 4);
+        const check = validateUpload(body.fileName || 'upload.jpg', body.category || 'image', approxSize);
+        if (!check.ok) {
+          sendJson(res, 400, { ok: false, error: check.error });
+          return true;
+        }
 
         const result = await mediaManager.uploadMedia(
           body.data,
-          body.fileName || 'upload.jpg',
-          body.category || 'image',
+          check.cleanName,
+          check.category,
           {
-            ownerUsername: owner,
+            ownerUsername: auth.username,
           }
         );
 
@@ -298,42 +425,33 @@ class ApiRouter {
 
       // 2b. High-Performance Direct Binary Upload: POST /api/media/upload-binary
       if (pathname === '/api/media/upload-binary' && method === 'POST') {
-        const rawFileName = req.headers['x-file-name'] || 'file.bin';
-        const sanitizedFileName = path.basename(decodeURIComponent(rawFileName)).replace(/[^a-zA-Z0-9._-]/g, '_');
-        const ext = path.extname(sanitizedFileName).toLowerCase();
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
 
-        // Security check: Block dangerous executable extensions
-        const blockedExtensions = ['.exe', '.sh', '.bat', '.cmd', '.msi', '.php', '.pl', '.py', '.js', '.vbs', '.apk', '.jar', '.dll'];
-        if (blockedExtensions.includes(ext)) {
-          sendJson(res, 400, { ok: false, error: 'نوع الملف غير مسموح به لأسباب أمنية.' });
+        const rl = checkRateLimit(`upload:${auth.sub}`, 30, 15 * 60 * 1000);
+        if (!rl.allowed) {
+          sendJson(res, 429, { ok: false, error: 'تم تجاوز حد رفع الملفات. حاول لاحقاً.' });
           return true;
         }
 
+        const rawFileName = req.headers['x-file-name'] || 'file.bin';
         const category = (req.headers['x-category'] || 'image').toLowerCase();
         let mimeType = req.headers['x-mime-type'] || req.headers['content-type'] || 'application/octet-stream';
         if (mimeType.includes(';')) mimeType = mimeType.split(';')[0].trim();
 
-        const allowedCategories = ['image', 'avatar', 'reel', 'video', 'voice', 'audio', 'document'];
-        if (!allowedCategories.includes(category)) {
-          sendJson(res, 400, { ok: false, error: 'فئة الوسائط غير صالحة.' });
-          return true;
-        }
-
-        const auth = getAuthUser(req);
-        const owner = auth ? auth.username : (req.headers['x-owner-username'] || 'anon');
-
         try {
           const buffer = await readBinaryBody(req, 50 * 1024 * 1024);
-          if (!buffer || buffer.length === 0) {
-            sendJson(res, 400, { ok: false, error: 'الملف المرسل فارغ.' });
+          const check = validateUpload(decodeURIComponent(rawFileName), category, buffer ? buffer.length : 0);
+          if (!check.ok) {
+            sendJson(res, 400, { ok: false, error: check.error });
             return true;
           }
 
           const result = await mediaManager.uploadMedia(
             buffer,
-            sanitizedFileName,
-            category,
-            { ownerUsername: owner, mimeType }
+            check.cleanName,
+            check.category,
+            { ownerUsername: auth.username, mimeType }
           );
 
           sendJson(res, 200, {
@@ -436,180 +554,181 @@ class ApiRouter {
         return true;
       }
 
-      // 7c. Persistent User Chats & Real-Time Delivery Backup (1-to-1, Groups, Channels)
+      // 7c. Persistent User Chats & Real-Time Delivery (Supabase + Local Cache)
       if (pathname === '/api/storage/user-chats' && method === 'GET') {
-        const uname = (parsedUrl.query.username || '').toString().replace(/^@/, '').trim().toLowerCase();
-        const convs = Object.values(_chatStore.conversations).filter((c) => {
-          if (!uname) return true;
-          const id = (c.id || '').toLowerCase();
-          const owner = (c.owner_username || '').toLowerCase();
-          const target = (c.username || '').toLowerCase();
-          const members = Array.isArray(c.member_usernames) ? c.member_usernames.map(m => String(m).toLowerCase()) : [];
-          // Match exact direct chat participants (direct_u1_u2)
-          let isDirectParticipant = false;
-          if (id.startsWith('direct_')) {
-            const parts = id.substring('direct_'.length).split('_');
-            if (parts.includes(uname)) isDirectParticipant = true;
-          }
-          return c.is_channel || isDirectParticipant || owner === uname || target === uname || members.includes(uname);
-        });
-        convs.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const convs = await chatManager.getUserConversations(auth.username);
         sendJson(res, 200, { ok: true, conversations: convs });
         return true;
       }
 
       if (pathname === '/api/storage/user-chats' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
         const body = await readJsonBody(req);
-        if (body && body.id) {
-          const prev = _chatStore.conversations[body.id] || {};
-          const prevMembers = Array.isArray(prev.member_usernames) ? prev.member_usernames.map(m => String(m).toLowerCase()) : [];
-          const newMembers = Array.isArray(body.member_usernames) ? body.member_usernames.map(m => String(m).toLowerCase()) : [];
-          const mergedMembers = Array.from(new Set([...prevMembers, ...newMembers].filter(Boolean)));
-          _chatStore.conversations[body.id] = {
-            ...prev,
-            ...body,
-            member_usernames: mergedMembers.length > 0 ? mergedMembers : (body.member_usernames || prev.member_usernames || []),
-            updated_at: new Date().toISOString(),
-          };
-          _saveChatStore();
+        try {
+          const conv = await chatManager.saveConversation(body || {}, auth.username, auth.sub);
+          sendJson(res, 200, { ok: true, conversation: conv });
+        } catch (err) {
+          sendJson(res, 403, { ok: false, error: err.message });
         }
-        sendJson(res, 200, { ok: true, conversation: body && body.id ? _chatStore.conversations[body.id] : null });
         return true;
       }
 
-      // 7d. Public Groups & Channels Discovery + Joining
+      // 7d. Public Groups & Channels Discovery + Joining + Leaving
       if (pathname === '/api/storage/public-spaces' && method === 'GET') {
-        const q = (parsedUrl.query.q || '').toString().replace(/^@/, '').trim().toLowerCase();
-        const spaces = Object.values(_chatStore.conversations).filter((c) => {
-          if (!c.is_channel && !c.is_group) return false;
-          if (!q) return true;
-          const name = String(c.name || '').toLowerCase();
-          const uname = String(c.username || '').toLowerCase();
-          const desc = String(c.description || '').toLowerCase();
-          return name.includes(q) || uname.includes(q) || desc.includes(q);
-        });
-        spaces.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+        const q = (parsedUrl.query.q || '').toString();
+        const spaces = await chatManager.searchPublicSpaces(q);
         sendJson(res, 200, { ok: true, spaces });
         return true;
       }
 
       if (pathname === '/api/storage/join-chat' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
         const body = await readJsonBody(req);
         const convId = (body.conversationId || body.id || '').toString().trim();
-        const uname = (body.username || '').toString().replace(/^@/, '').trim().toLowerCase();
-        if (!convId || !uname) {
-          sendJson(res, 400, { ok: false, error: 'Missing conversationId or username' });
+        if (!convId) {
+          sendJson(res, 400, { ok: false, error: 'Missing conversationId' });
           return true;
         }
-        let conv = _chatStore.conversations[convId];
-        if (!conv) {
-          const isChan = convId.startsWith('channel_');
-          const isGrp = convId.startsWith('group_');
-          conv = {
-            id: convId,
-            name: body.name || convId.replace(/^(channel_|group_)/, ''),
-            username: convId.replace(/^(channel_|group_)/, ''),
-            is_channel: isChan,
-            is_group: isGrp,
-            member_usernames: [],
-            admin_usernames: [],
-            banned_usernames: [],
-            restricted_usernames: [],
-          };
+        try {
+          const conv = await chatManager.joinConversation(convId, body.name, auth.username, auth.sub);
+          sendJson(res, 200, { ok: true, conversation: conv });
+        } catch (err) {
+          sendJson(res, 403, { ok: false, error: err.message });
         }
-        const members = Array.isArray(conv.member_usernames) ? conv.member_usernames.map(m => String(m).toLowerCase()) : [];
-        if (!members.includes(uname)) members.push(uname);
-        conv.member_usernames = members;
-        conv.updated_at = new Date().toISOString();
-        _chatStore.conversations[convId] = conv;
-        _saveChatStore();
-        sendJson(res, 200, { ok: true, conversation: conv });
+        return true;
+      }
+
+      if (pathname === '/api/storage/leave-chat' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const body = await readJsonBody(req);
+        const convId = (body.conversationId || body.id || '').toString().trim();
+        if (!convId) {
+          sendJson(res, 400, { ok: false, error: 'Missing conversationId' });
+          return true;
+        }
+        try {
+          await chatManager.leaveConversation(convId, auth.username, auth.sub);
+          sendJson(res, 200, { ok: true });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message });
+        }
         return true;
       }
 
       if (pathname === '/api/storage/chat-messages' && method === 'GET') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
         const convId = (parsedUrl.query.conversationId || '').toString().trim();
-        const msgs = convId ? (_chatStore.messages[convId] || []) : [];
-        msgs.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
-        sendJson(res, 200, { ok: true, messages: msgs });
+        if (!convId) {
+          sendJson(res, 400, { ok: false, error: 'Missing conversationId' });
+          return true;
+        }
+        try {
+          const msgs = await chatManager.getMessages(convId, auth.username);
+          sendJson(res, 200, { ok: true, messages: msgs });
+        } catch (err) {
+          logSecurityEvent('unauthorized_chat_read', { actor: auth.username, convId });
+          sendJson(res, 403, { ok: false, error: err.message });
+        }
         return true;
       }
 
       if (pathname === '/api/storage/chat-messages' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        if (!adminManager.isFeatureEnabled('messaging')) {
+          sendJson(res, 403, { ok: false, featureDisabled: true, error: 'ميزة المراسلات متوقفة مؤقتاً من قبل الإدارة.' });
+          return true;
+        }
         const body = await readJsonBody(req);
-        const convId = (body.conversation_id || body.conversationId || '').toString().trim();
+        const targetConvId = String(body?.conversation_id || body?.conversationId || '');
+        if (targetConvId.startsWith('group_') && !adminManager.isFeatureEnabled('groups')) {
+          sendJson(res, 403, { ok: false, featureDisabled: true, error: 'ميزة المجموعات متوقفة مؤقتاً من قبل الإدارة.' });
+          return true;
+        }
+        if (targetConvId.startsWith('channel_') && !adminManager.isFeatureEnabled('channels')) {
+          sendJson(res, 403, { ok: false, featureDisabled: true, error: 'ميزة القنوات متوقفة مؤقتاً من قبل الإدارة.' });
+          return true;
+        }
+        try {
+          const msg = await chatManager.saveMessage(body || {}, auth.username, auth.sub);
+          sendJson(res, 200, { ok: true, message: msg });
+        } catch (err) {
+          logSecurityEvent('unauthorized_chat_post', { actor: auth.username, convId: body?.conversation_id || body?.conversationId });
+          sendJson(res, 403, { ok: false, error: err.message });
+        }
+        return true;
+      }
+
+      if (pathname === '/api/storage/chat-messages' && method === 'DELETE') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const convId = (parsedUrl.query.conversationId || '').toString().trim();
+        const msgId = (parsedUrl.query.messageId || '').toString().trim();
+        try {
+          await chatManager.deleteMessage(convId, msgId, auth.username);
+          sendJson(res, 200, { ok: true });
+        } catch (err) {
+          sendJson(res, 403, { ok: false, error: err.message });
+        }
+        return true;
+      }
+
+      if (pathname === '/api/storage/chat-messages' && method === 'PATCH') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const body = await readJsonBody(req);
+        try {
+          const msg = await chatManager.editMessage(body.conversationId, body.messageId, auth.username, body.content);
+          sendJson(res, 200, { ok: true, message: msg });
+        } catch (err) {
+          sendJson(res, 403, { ok: false, error: err.message });
+        }
+        return true;
+      }
+
+      if (pathname === '/api/storage/chat-read' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const body = await readJsonBody(req);
+        const convId = (body.conversationId || '').toString().trim();
         if (convId) {
-          if (!_chatStore.messages[convId]) _chatStore.messages[convId] = [];
-          const list = _chatStore.messages[convId];
-          const existingIdx = list.findIndex(m => m.id === body.id);
-          if (existingIdx !== -1) {
-            list[existingIdx] = { ...list[existingIdx], ...body };
-          } else {
-            list.push(body);
-          }
-          list.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
-
-          // Auto-ensure conversation entry exists and updates for BOTH sender and recipient
-          const sender = String(body.sender_username || '').replace(/^@/, '').trim().toLowerCase();
-          const recipient = String(body.recipient_username || '').replace(/^@/, '').trim().toLowerCase();
-          const existingConv = _chatStore.conversations[convId] || {
-            id: convId,
-            name: convId.startsWith('channel_')
-              ? convId.replace('channel_', '')
-              : convId.startsWith('group_')
-                  ? convId.replace('group_', '')
-                  : (recipient || sender || convId),
-            username: recipient || convId.replace(/^(channel_|group_|direct_)/, ''),
-            is_channel: convId.startsWith('channel_'),
-            is_group: convId.startsWith('group_'),
-            owner_username: sender,
-            member_usernames: [],
-          };
-          const memberSet = new Set(
-            (Array.isArray(existingConv.member_usernames) ? existingConv.member_usernames : []).map(m => String(m).toLowerCase())
-          );
-          if (sender) memberSet.add(sender);
-          if (recipient && !existingConv.is_channel && !existingConv.is_group) memberSet.add(recipient);
-          const previewText = body.is_voice
-            ? `🎤 تسجيل صوتي (${body.voice_duration || '0:01'})`
-            : (String(body.content || '').trim() || (body.media_type === 'image' ? '📷 صورة' : 'مرفق'));
-          existingConv.last_message = previewText;
-          existingConv.time = body.time || existingConv.time || 'الآن';
-          existingConv.member_usernames = Array.from(memberSet);
-          existingConv.updated_at = new Date().toISOString();
-          _chatStore.conversations[convId] = existingConv;
-
-          _saveChatStore();
+          await chatManager.markRead(convId, auth.username);
         }
         sendJson(res, 200, { ok: true });
         return true;
       }
 
       if (pathname === '/api/storage/react-message' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
         const body = await readJsonBody(req);
         const convId = (body.conversationId || '').toString().trim();
         const msgId = (body.messageId || '').toString().trim();
         const emoji = (body.emoji || '').toString();
         const add = body.add !== false;
-        if (convId && msgId && Array.isArray(_chatStore.messages[convId])) {
-          const msg = _chatStore.messages[convId].find(m => m.id === msgId);
-          if (msg) {
-            const list = Array.isArray(msg.reactions) ? [...msg.reactions] : [];
-            if (add) list.push(emoji);
-            else {
-              const i = list.indexOf(emoji);
-              if (i !== -1) list.splice(i, 1);
-            }
-            msg.reactions = list;
-            _saveChatStore();
-          }
+        try {
+          await chatManager.reactMessage(convId, msgId, emoji, add, auth.username);
+          sendJson(res, 200, { ok: true });
+        } catch (err) {
+          sendJson(res, 403, { ok: false, error: err.message });
         }
-        sendJson(res, 200, { ok: true });
         return true;
       }
 
       // 8. Auth: POST /api/auth/register
       if (pathname === '/api/auth/register' && method === 'POST') {
+        const rl = checkRateLimit(`register:${clientIp}`, 5, 15 * 60 * 1000);
+        if (!rl.allowed) {
+          logSecurityEvent('rate_limit_register', { ip: clientIp });
+          sendJson(res, 429, { ok: false, error: 'محاولات تسجيل كثيرة جداً. يرجى الانتظار قليلاً.' });
+          return true;
+        }
         const body = await readJsonBody(req);
         try {
           const result = await authManager.register({
@@ -617,6 +736,7 @@ class ApiRouter {
             userAgent,
             ipAddress: clientIp,
           });
+          logSecurityEvent('user_registered', { username: result.user.username, ip: clientIp });
           sendJson(res, 200, { ok: true, ...result });
         } catch (err) {
           sendJson(res, 400, { ok: false, error: err.message });
@@ -626,7 +746,18 @@ class ApiRouter {
 
       // 9. Auth: POST /api/auth/login
       if (pathname === '/api/auth/login' && method === 'POST') {
+        const rl = checkRateLimit(`login:${clientIp}`, 10, 15 * 60 * 1000);
+        if (!rl.allowed) {
+          logSecurityEvent('rate_limit_login', { ip: clientIp });
+          sendJson(res, 429, { ok: false, error: 'تم تجاوز عدد محاولات تسجيل الدخول. حاول بعد 15 دقيقة.' });
+          return true;
+        }
         const body = await readJsonBody(req);
+        const blocked = adminManager.isUserBlocked(body.usernameOrEmail);
+        if (blocked) {
+          sendJson(res, 403, { ok: false, error: blocked.status === 'banned' ? 'تم حظر هذا الحساب من قبل الإدارة.' : 'تم إيقاف هذا الحساب مؤقتاً.' });
+          return true;
+        }
         try {
           const result = await authManager.login(
             body.usernameOrEmail,
@@ -634,8 +765,10 @@ class ApiRouter {
             userAgent,
             clientIp
           );
+          logSecurityEvent('login_success', { username: result.user.username, ip: clientIp });
           sendJson(res, 200, { ok: true, ...result });
         } catch (err) {
+          logSecurityEvent('login_failed', { target: String(body.usernameOrEmail || ''), ip: clientIp });
           sendJson(res, 401, { ok: false, error: err.message });
         }
         return true;
@@ -643,6 +776,11 @@ class ApiRouter {
 
       // 10. Auth: POST /api/auth/refresh
       if (pathname === '/api/auth/refresh' && method === 'POST') {
+        const rl = checkRateLimit(`refresh:${clientIp}`, 30, 15 * 60 * 1000);
+        if (!rl.allowed) {
+          sendJson(res, 429, { ok: false, error: 'طلبات تحديث الجلسة كثيرة جداً.' });
+          return true;
+        }
         const body = await readJsonBody(req);
         if (!body.refreshToken) {
           sendJson(res, 400, { ok: false, error: 'رمز التجديد مطلوب.' });
@@ -661,21 +799,65 @@ class ApiRouter {
 
       // 11. Auth: POST /api/auth/logout (Instant Revocation)
       if (pathname === '/api/auth/logout' && method === 'POST') {
-        const auth = getAuthUser(req);
+        const auth = await getVerifiedAuth(req);
         if (auth && auth.sid) {
           await tokenManager.revokeSession(auth.sid);
+          logSecurityEvent('logout', { userId: auth.sub, sid: auth.sid });
         }
         sendJson(res, 200, { ok: true, message: 'تم تسجيل الخروج بنجاح.' });
         return true;
       }
 
-      // 12. Auth: GET /api/auth/me (Protected Profile)
-      if (pathname === '/api/auth/me' && method === 'GET') {
-        const auth = getAuthUser(req);
-        if (!auth) {
-          sendJson(res, 401, { ok: false, error: 'غير مصرح.' });
+      // 11b. Sessions: GET /api/auth/sessions
+      if (pathname === '/api/auth/sessions' && method === 'GET') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const sessions = await tokenManager.listUserSessions(auth.sub);
+        sendJson(res, 200, {
+          ok: true,
+          currentSessionId: auth.sid || null,
+          sessions: sessions.map(s => ({
+            id: s.id,
+            userAgent: s.user_agent || 'جهاز غير معروف',
+            ipAddress: s.ip_address || '',
+            createdAt: s.created_at,
+            expiresAt: s.expires_at,
+            isCurrent: s.id === auth.sid,
+          })),
+        });
+        return true;
+      }
+
+      // 11c. Sessions: POST /api/auth/sessions/revoke-others
+      if (pathname === '/api/auth/sessions/revoke-others' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const count = await tokenManager.revokeOtherUserSessions(auth.sub, auth.sid);
+        logSecurityEvent('revoke_other_sessions', { userId: auth.sub, count });
+        sendJson(res, 200, { ok: true, revokedCount: count, message: 'تم إنهاء جميع الجلسات الأخرى.' });
+        return true;
+      }
+
+      // 11d. Sessions: DELETE /api/auth/sessions/:sessionId
+      const deleteSessionMatch = pathname.match(/^\/api\/auth\/sessions\/([^/]+)$/);
+      if (deleteSessionMatch && method === 'DELETE') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const targetSid = deleteSessionMatch[1];
+        const ok = await tokenManager.revokeSessionForUser(auth.sub, targetSid);
+        if (!ok) {
+          sendJson(res, 404, { ok: false, error: 'الجلسة غير موجودة أو غير مصرح بها.' });
           return true;
         }
+        logSecurityEvent('revoke_session', { userId: auth.sub, targetSid });
+        sendJson(res, 200, { ok: true, message: 'تم إنهاء الجلسة بنجاح.' });
+        return true;
+      }
+
+      // 12. Auth: GET /api/auth/me (Protected Profile)
+      if (pathname === '/api/auth/me' && method === 'GET') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
 
         const profiles = await supabaseAdmin.select('profiles', `id=eq.${auth.sub}`);
         const creds = await supabaseAdmin.select('auth_credentials', `id=eq.${auth.sub}&select=email`);
@@ -707,15 +889,13 @@ class ApiRouter {
 
       // 13. Auth: POST /api/auth/change-password
       if (pathname === '/api/auth/change-password' && method === 'POST') {
-        const auth = getAuthUser(req);
-        if (!auth) {
-          sendJson(res, 401, { ok: false, error: 'غير مصرح.' });
-          return true;
-        }
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
 
         const body = await readJsonBody(req);
         try {
           await authManager.changePassword(auth.sub, body.currentPassword, body.newPassword);
+          logSecurityEvent('password_changed', { userId: auth.sub, ip: clientIp });
           sendJson(res, 200, { ok: true, message: 'تم تحديث كلمة المرور وإلغاء الجلسات الأخرى بنجاح.' });
         } catch (err) {
           sendJson(res, 400, { ok: false, error: err.message });
@@ -725,11 +905,8 @@ class ApiRouter {
 
       // 13b. Auth: POST /api/auth/avatar (Update User Profile Picture Asynchronously)
       if (pathname === '/api/auth/avatar' && method === 'POST') {
-        const auth = getAuthUser(req);
-        if (!auth) {
-          sendJson(res, 401, { ok: false, error: 'غير مصرح.' });
-          return true;
-        }
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
 
         const body = await readJsonBody(req);
         if (!body.avatarUrl) {
@@ -774,15 +951,20 @@ class ApiRouter {
       // 16. Post Comments: POST /api/posts/:postId/comments
       const commentsPostMatch = pathname.match(/^\/api\/posts\/([^/]+)\/comments$/);
       if (commentsPostMatch && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        if (!adminManager.isFeatureEnabled('posts')) {
+          sendJson(res, 403, { ok: false, featureDisabled: true, error: 'ميزة المنشورات متوقفة مؤقتاً من قبل الإدارة.' });
+          return true;
+        }
         const postId = commentsPostMatch[1];
         const body = await readJsonBody(req);
-        const auth = getAuthUser(req);
 
         const commentData = {
           ...body,
-          userId: auth ? auth.sub : null,
-          username: auth ? auth.username : (body.username || 'user'),
-          author_name: auth ? (body.author || auth.username) : body.author,
+          userId: auth.sub,
+          username: auth.username,
+          author_name: body.author || auth.username,
         };
 
         const comment = await socialManager.addComment(postId, commentData);
@@ -793,13 +975,13 @@ class ApiRouter {
       // 16b. Post Like / React: POST /api/posts/:postId/react
       const reactPostMatch = pathname.match(/^\/api\/posts\/([^/]+)\/react$/);
       if (reactPostMatch && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
         const postId = reactPostMatch[1];
         const body = await readJsonBody(req);
-        const auth = getAuthUser(req);
-        const username = auth ? auth.username : (body.username || 'user');
         const reactionType = body.reaction || 'like';
 
-        const result = await socialManager.toggleLikePost(postId, username, reactionType);
+        const result = await socialManager.toggleLikePost(postId, auth.username, reactionType);
         sendJson(res, 200, result);
         return true;
       }
@@ -807,12 +989,11 @@ class ApiRouter {
       // 16c. Post Repost: POST /api/posts/:postId/repost
       const repostPostMatch = pathname.match(/^\/api\/posts\/([^/]+)\/repost$/);
       if (repostPostMatch && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
         const postId = repostPostMatch[1];
-        const body = await readJsonBody(req);
-        const auth = getAuthUser(req);
-        const username = auth ? auth.username : (body.username || 'user');
 
-        const result = await socialManager.toggleRepostPost(postId, username);
+        const result = await socialManager.toggleRepostPost(postId, auth.username);
         sendJson(res, 200, result);
         return true;
       }
@@ -820,6 +1001,8 @@ class ApiRouter {
       // 16d. Comment Vote: POST /api/comments/:commentId/vote
       const commentVoteMatch = pathname.match(/^\/api\/comments\/([^/]+)\/vote$/);
       if (commentVoteMatch && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
         const commentId = commentVoteMatch[1];
         const body = await readJsonBody(req);
         const voteType = body.voteType || 'like';
@@ -831,9 +1014,23 @@ class ApiRouter {
 
       // 17. Notifications: GET /api/notifications
       if (pathname === '/api/notifications' && method === 'GET') {
-        const auth = getAuthUser(req);
-        if (!auth) {
-          sendJson(res, 401, { ok: false, error: 'غير مصرح.' });
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+
+        const notifications = await socialManager.getNotifications(auth.username);
+        sendJson(res, 200, { ok: true, notifications });
+        return true;
+      }
+
+      // Backward compatible: GET /api/notifications/:username (requires strict auth matching)
+      const notifsGetMatch = pathname.match(/^\/api\/notifications\/([^/]+)$/);
+      if (notifsGetMatch && method === 'GET') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const username = decodeURIComponent(notifsGetMatch[1]);
+        if (auth.username.toLowerCase() !== username.toLowerCase()) {
+          logSecurityEvent('unauthorized_notifications_read', { actor: auth.username, target: username });
+          sendJson(res, 403, { ok: false, error: 'ممنوع الوصول لإشعارات مستخدم آخر.' });
           return true;
         }
 
@@ -842,44 +1039,45 @@ class ApiRouter {
         return true;
       }
 
-      // Backward compatible: GET /api/notifications/:username (requires auth matching)
-      const notifsGetMatch = pathname.match(/^\/api\/notifications\/([^/]+)$/);
-      if (notifsGetMatch && method === 'GET') {
-        const username = notifsGetMatch[1];
-        const auth = getAuthUser(req);
-        // Ensure user can only read their own notifications
-        if (auth && auth.username.toLowerCase() !== username.toLowerCase()) {
-          sendJson(res, 403, { ok: false, error: 'ممنوع الوصول لإشعارات مستخدم آخر.' });
-          return true;
-        }
-
-        const notifications = await socialManager.getNotifications(username);
-        sendJson(res, 200, { ok: true, notifications });
-        return true;
-      }
-
       // 18. Notifications: POST /api/notifications/read-all
       if (pathname === '/api/notifications/read-all' && method === 'POST') {
-        const auth = getAuthUser(req);
-        if (!auth) {
-          sendJson(res, 401, { ok: false, error: 'غير مصرح.' });
-          return true;
-        }
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
 
         await socialManager.markAllAsRead(auth.username);
         sendJson(res, 200, { ok: true, message: 'تم تعليم جميع الإشعارات كمقروءة.' });
         return true;
       }
 
+      // 18b. Notifications: POST /api/notifications/:id/read
+      const notifReadMatch = pathname.match(/^\/api\/notifications\/([^/]+)\/read$/);
+      if (notifReadMatch && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const ok = await socialManager.markNotificationRead(auth.username, notifReadMatch[1]);
+        sendJson(res, ok ? 200 : 404, { ok });
+        return true;
+      }
+
+      // 18c. Notifications: DELETE /api/notifications/:id
+      const notifDeleteMatch = pathname.match(/^\/api\/notifications\/([^/]+)$/);
+      if (notifDeleteMatch && method === 'DELETE') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const ok = await socialManager.deleteNotification(auth.username, notifDeleteMatch[1]);
+        sendJson(res, ok ? 200 : 404, { ok });
+        return true;
+      }
+
       // 19. Notifications: POST /api/notifications (Create notification)
       if (pathname === '/api/notifications' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
         const body = await readJsonBody(req);
-        const auth = getAuthUser(req);
-        const sender = auth ? auth.username : 'system';
 
         const notif = await socialManager.addNotification(body.targetUsername, {
           ...body,
-          senderUsername: sender,
+          senderUsername: auth.username,
         });
         sendJson(res, 200, { ok: true, notification: notif });
         return true;
@@ -890,7 +1088,11 @@ class ApiRouter {
       return true;
     } catch (err) {
       console.error(`[ApiRouter] Error handling ${method} ${pathname}:`, err);
-      sendJson(res, 500, { error: 'Internal server error', details: err.message });
+      const responsePayload = { ok: false, error: 'Internal server error' };
+      if (config.nodeEnv !== 'production') {
+        responsePayload.details = err.message;
+      }
+      sendJson(res, 500, responsePayload);
       return true;
     }
   }

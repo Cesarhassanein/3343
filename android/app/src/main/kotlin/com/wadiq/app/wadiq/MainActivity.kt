@@ -19,12 +19,12 @@ class MainActivity : FlutterActivity() {
     private val INSTALLER_CHANNEL = "com.wadiq.app/installer"
     private val SECURITY_CHANNEL = "com.wadiq.app/security"
     private var securityMethodChannel: MethodChannel? = null
-    private var secureEnabled: Boolean = true
+    private var secureEnabled: Boolean = false
     private var screenCaptureCallback: Any? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        applySecureFlag(true)
+        applySecureFlag(false)
     }
 
     override fun onResume() {

@@ -539,6 +539,29 @@ class PostService {
       expiresAt: expires,
     );
 
+    final client = SupabaseConfig.client;
+    if (client != null) {
+      try {
+        final uuidRegex = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+        final payload = <String, dynamic>{
+          if (uuidRegex.hasMatch(user.id)) 'author_id': user.id,
+          'author_name': user.fullName,
+          'author_username': user.username,
+          'author_avatar': user.avatarUrl,
+          'content': content,
+          'media_urls': mediaUrls,
+          'poll_question': pollQuestion,
+          'poll_options': pollOptions,
+          'created_at': now.toIso8601String(),
+          'expires_at': expires.toIso8601String(),
+        };
+        await client.from('posts').insert(payload);
+      } catch (e) {
+        debugPrint('Error inserting post to Supabase: $e');
+        return false;
+      }
+    }
+
     _localPosts.insert(0, newPost);
 
     // Archive post text & media into Telegram Channels (#5 posts, #30 postImages, #31 postVideos)
@@ -564,26 +587,73 @@ class PostService {
       );
     }
 
+    return true;
+  }
+
+  Future<bool> editPost(String postId, String newContent) async {
+    final clean = newContent.trim();
+    if (clean.isEmpty) return false;
+    final user = AuthService.instance.currentUser;
     final client = SupabaseConfig.client;
     if (client != null) {
       try {
-        await client.from('posts').insert({
-          'author_name': user.fullName,
-          'author_username': user.username,
-          'author_avatar': user.avatarUrl,
-          'content': content,
-          'media_urls': mediaUrls,
-          'poll_question': pollQuestion,
-          'poll_options': pollOptions,
-          'created_at': now.toIso8601String(),
-          'expires_at': expires.toIso8601String(),
-        });
+        await client
+            .from('posts')
+            .update({'content': clean})
+            .eq('id', postId)
+            .eq('author_username', user.username);
       } catch (e) {
-        debugPrint('Error inserting post to Supabase: $e');
+        debugPrint('Edit post error: $e');
+        return false;
       }
     }
-
+    final idx = _localPosts.indexWhere((p) => p.id == postId && p.authorUsername.toLowerCase() == user.username.toLowerCase());
+    if (idx != -1) {
+      final old = _localPosts[idx];
+      _localPosts[idx] = PostModel(
+        id: old.id,
+        authorName: old.authorName,
+        authorUsername: old.authorUsername,
+        authorRole: old.authorRole,
+        authorAvatar: old.authorAvatar,
+        content: clean,
+        mediaUrls: old.mediaUrls,
+        pollQuestion: old.pollQuestion,
+        pollOptions: old.pollOptions,
+        pollVotes: old.pollVotes,
+        likesCount: old.likesCount,
+        commentsCount: old.commentsCount,
+        repostsCount: old.repostsCount,
+        createdAt: old.createdAt,
+        expiresAt: old.expiresAt,
+      );
+    }
     return true;
+  }
+
+  Future<bool> deletePost(String postId) async {
+    final user = AuthService.instance.currentUser;
+    final client = SupabaseConfig.client;
+    if (client != null) {
+      try {
+        await client
+            .from('posts')
+            .delete()
+            .eq('id', postId)
+            .eq('author_username', user.username);
+      } catch (e) {
+        debugPrint('Delete post error: $e');
+        return false;
+      }
+    }
+    _localPosts.removeWhere((p) => p.id == postId && p.authorUsername.toLowerCase() == user.username.toLowerCase());
+    return true;
+  }
+
+  Future<List<PostModel>> fetchFollowingPosts() async {
+    final all = await fetchPosts();
+    final followed = _followedUsernames.map((u) => u.toLowerCase()).toSet();
+    return all.where((p) => followed.contains(p.authorUsername.toLowerCase())).toList();
   }
 
   void votePoll(PostModel post, int optionIndex) {
@@ -863,17 +933,16 @@ class PostService {
   Future<bool> renewPost(String postId) async {
     final client = SupabaseConfig.client;
     final newExpiresAt = DateTime.now().add(const Duration(days: 10));
-    if (client != null) {
-      try {
-        await client
-            .from('posts')
-            .update({'expires_at': newExpiresAt.toIso8601String()})
-            .eq('id', postId);
-        return true;
-      } catch (e) {
-        debugPrint('Renew post error: $e');
-      }
+    if (client == null) return false;
+    try {
+      await client
+          .from('posts')
+          .update({'expires_at': newExpiresAt.toIso8601String()})
+          .eq('id', postId);
+      return true;
+    } catch (e) {
+      debugPrint('Renew post error: $e');
+      return false;
     }
-    return true;
   }
 }

@@ -15,7 +15,8 @@ class ScreenSecurityService extends ChangeNotifier with WidgetsBindingObserver {
   static const MethodChannel _channel = MethodChannel('com.wadiq.app/security');
 
   bool _initialized = false;
-  bool _isProtectionEnabled = true;
+  bool _isProtectionEnabled = false;
+  int _mediaProtectionCount = 0;
   bool _isScreenCaptured = false;
   bool _isAppObscured = false;
   bool _isScreenshotAlertActive = false;
@@ -55,8 +56,24 @@ class ScreenSecurityService extends ChangeNotifier with WidgetsBindingObserver {
           _handleRecordingChanged(captured);
         }
       });
-      await setSecureFlag(true);
+      await setSecureFlag(false);
       await checkRecordingStatus();
+    }
+  }
+
+  void acquireMediaProtection() {
+    _mediaProtectionCount++;
+    if (_mediaProtectionCount == 1) {
+      setSecureFlag(true);
+    }
+  }
+
+  void releaseMediaProtection() {
+    if (_mediaProtectionCount > 0) {
+      _mediaProtectionCount--;
+    }
+    if (_mediaProtectionCount == 0) {
+      setSecureFlag(false);
     }
   }
 
@@ -136,7 +153,7 @@ class ScreenSecurityService extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     }
     if (state == AppLifecycleState.resumed) {
-      setSecureFlag(_isProtectionEnabled);
+      setSecureFlag(_mediaProtectionCount > 0);
       checkRecordingStatus();
     }
   }

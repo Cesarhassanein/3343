@@ -122,23 +122,6 @@ class UpdateService {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    "ما الجديد في هذا الإصدار:",
-                    style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: WadiqColors.elevatedSurface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: WadiqColors.surfaceBorder, width: 0.8),
-                    ),
-                    child: Text(
-                      notes,
-                      style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.5),
-                    ),
-                  ),
                   if (isDownloading) ...[
                     const SizedBox(height: 16),
                     ClipRRect(

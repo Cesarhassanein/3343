@@ -4,7 +4,14 @@ const supabaseAdmin = require('../database/supabase_admin');
 
 class TokenManager {
   constructor() {
-    this.jwtSecret = process.env.JWT_SECRET || config.telegram.botToken || 'wadiq_jwt_fallback_secret_key_2026';
+    if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32) {
+      this.jwtSecret = process.env.JWT_SECRET;
+    } else if (config.nodeEnv === 'production') {
+      throw new Error('CRITICAL: JWT_SECRET environment variable (min 32 chars) is required in production.');
+    } else {
+      console.warn('[TokenManager] WARNING: JWT_SECRET missing/short; using ephemeral random secret for this process.');
+      this.jwtSecret = crypto.randomBytes(64).toString('hex');
+    }
     this.accessTokenTtlSec = 30 * 60; // 30 minutes
     this.refreshTokenTtlDays = 30; // 30 days
     this.revokedSessions = new Set();
@@ -149,6 +156,64 @@ class TokenManager {
       } catch (err) {
         console.error('[TokenManager] Error revoking user sessions:', err.message);
       }
+    }
+  }
+
+  async listUserSessions(userId) {
+    if (!userId || !supabaseAdmin.isConfigured) return [];
+    const nowIso = new Date().toISOString();
+    const rows = await supabaseAdmin.select(
+      'user_sessions',
+      `user_id=eq.${userId}&revoked_at=is.null&expires_at=gt.${encodeURIComponent(nowIso)}&order=created_at.desc&select=id,user_agent,ip_address,created_at,expires_at`
+    );
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  async revokeSessionForUser(userId, sessionId) {
+    if (!userId || !sessionId || !supabaseAdmin.isConfigured) return false;
+    const rows = await supabaseAdmin.select(
+      'user_sessions',
+      `id=eq.${sessionId}&user_id=eq.${userId}&revoked_at=is.null&select=id`
+    );
+    if (!rows || rows.length === 0) return false;
+    await this.revokeSession(sessionId);
+    return true;
+  }
+
+  async revokeOtherUserSessions(userId, currentSessionId) {
+    if (!userId || !supabaseAdmin.isConfigured) return 0;
+    const sessions = await supabaseAdmin.select(
+      'user_sessions',
+      `user_id=eq.${userId}&revoked_at=is.null&select=id`
+    );
+    let count = 0;
+    for (const s of sessions) {
+      if (s.id !== currentSessionId) {
+        await this.revokeSession(s.id);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  async isSessionActive(sessionId) {
+    if (!sessionId) return false;
+    if (this.revokedSessions.has(sessionId)) return false;
+    if (!supabaseAdmin.isConfigured) return true;
+    try {
+      const rows = await supabaseAdmin.select(
+        'user_sessions',
+        `id=eq.${sessionId}&select=revoked_at,expires_at`
+      );
+      if (!rows || rows.length === 0) return false;
+      const s = rows[0];
+      if (s.revoked_at || new Date(s.expires_at) < new Date()) {
+        this.revokedSessions.add(sessionId);
+        return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

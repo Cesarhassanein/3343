@@ -9,7 +9,7 @@ import 'notification_service.dart';
 import 'wadiq_api_service.dart';
 import '../utils/web_platform_helper.dart';
 
-enum MessageStatus { sending, sent, delivered, read }
+enum MessageStatus { sending, sent, delivered, read, failed }
 
 class TelegramStorageChannels {
   // Legacy / Primary 1-3 channels
@@ -946,9 +946,10 @@ class ChatService {
       old.lastMessage = content.trim().isNotEmpty ? content.trim() : (mediaType == 'image' ? '📷 صورة' : 'مرفق');
       old.time = timeStr;
       _persistConversations();
-      WadiqApiService.instance.saveUserChatToBackend(old.toMap());
+      await WadiqApiService.instance.saveUserChatToBackend(old.toMap());
     }
-    WadiqApiService.instance.saveChatMessageToBackend(newMsg.toMap());
+    final bool backendSaved = await WadiqApiService.instance.saveChatMessageToBackend(newMsg.toMap());
+    bool supabaseSaved = false;
 
     final client = SupabaseConfig.client;
     if (client != null) {
@@ -964,9 +965,24 @@ class ChatService {
           'content': contentToSave,
           'created_at': now.toIso8601String(),
         });
+        supabaseSaved = true;
       } catch (e) {
         debugPrint('Error saving message to Supabase: $e');
       }
+    }
+
+    final listForStatus = _messagesByConv[conversationId];
+    if (listForStatus != null) {
+      final msgIdx = listForStatus.indexWhere((m) => m.id == newMsg.id);
+      if (msgIdx != -1) {
+        listForStatus[msgIdx] = listForStatus[msgIdx].copyWith(
+          status: (backendSaved || supabaseSaved) ? MessageStatus.delivered : MessageStatus.failed,
+        );
+        await _persistMessages(conversationId);
+      }
+    }
+    if (!backendSaved && !supabaseSaved) {
+      return false;
     }
 
     if (cleanRecipient != null && cleanRecipient.isNotEmpty) {
@@ -1110,9 +1126,9 @@ class ChatService {
       _conversations[idx].lastMessage = '🎤 تسجيل صوتي ($duration)';
       _conversations[idx].time = timeStr;
       _persistConversations();
-      WadiqApiService.instance.saveUserChatToBackend(_conversations[idx].toMap());
+      await WadiqApiService.instance.saveUserChatToBackend(_conversations[idx].toMap());
     }
-    WadiqApiService.instance.saveChatMessageToBackend(newVoiceMsg.toMap());
+    final bool backendSaved = await WadiqApiService.instance.saveChatMessageToBackend(newVoiceMsg.toMap());
     WadiqApiService.instance.logTelegramEvent(
       channelKey: TelegramStorageChannels.voiceNotes,
       summary: 'رسالة صوتية ($duration)',
@@ -1138,6 +1154,7 @@ class ChatService {
       );
     }
 
+    bool supabaseSaved = false;
     final client = SupabaseConfig.client;
     if (client != null) {
       try {
@@ -1148,9 +1165,72 @@ class ChatService {
           'content': 'تسجيل صوتي ($duration) [VOICE: $uploadedMediaUrl]',
           'created_at': now.toIso8601String(),
         });
+        supabaseSaved = true;
       } catch (_) {}
     }
 
+    final voiceList = _messagesByConv[conversationId];
+    if (voiceList != null) {
+      final vIdx = voiceList.indexWhere((m) => m.id == newVoiceMsg.id);
+      if (vIdx != -1) {
+        voiceList[vIdx] = voiceList[vIdx].copyWith(
+          status: (backendSaved || supabaseSaved) ? MessageStatus.delivered : MessageStatus.failed,
+        );
+        await _persistMessages(conversationId);
+      }
+    }
+
+    return backendSaved || supabaseSaved;
+  }
+
+  Future<bool> deleteMessage(String conversationId, String messageId) async {
+    final ok = await WadiqApiService.instance.deleteChatMessageOnBackend(conversationId, messageId);
+    if (!ok) return false;
+    final list = _messagesByConv[conversationId];
+    if (list != null) {
+      list.removeWhere((m) => m.id == messageId);
+      await _persistMessages(conversationId);
+    }
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.deletedAndEditedMessages,
+      summary: 'حذف رسالة',
+      actor: AuthService.instance.currentUser.username,
+      payload: {'conversationId': conversationId, 'messageId': messageId, 'action': 'delete'},
+    );
+    return true;
+  }
+
+  Future<bool> editMessage(String conversationId, String messageId, String newContent) async {
+    final clean = newContent.trim();
+    if (clean.isEmpty) return false;
+    final ok = await WadiqApiService.instance.editChatMessageOnBackend(conversationId, messageId, clean);
+    if (!ok) return false;
+    final list = _messagesByConv[conversationId];
+    if (list != null) {
+      final idx = list.indexWhere((m) => m.id == messageId);
+      if (idx != -1) {
+        list[idx] = list[idx].copyWith(content: clean);
+        await _persistMessages(conversationId);
+      }
+    }
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.deletedAndEditedMessages,
+      summary: 'تعديل رسالة',
+      actor: AuthService.instance.currentUser.username,
+      payload: {'conversationId': conversationId, 'messageId': messageId, 'action': 'edit', 'content': clean},
+    );
+    return true;
+  }
+
+  Future<void> markConversationRead(String conversationId) async {
+    await WadiqApiService.instance.markChatReadOnBackend(conversationId);
+  }
+
+  Future<bool> leaveSpace(String conversationId) async {
+    final ok = await WadiqApiService.instance.leaveChatOnBackend(conversationId);
+    if (!ok) return false;
+    _conversations.removeWhere((c) => c.id == conversationId);
+    await _persistConversations();
     return true;
   }
 

@@ -629,6 +629,9 @@ class _ReelPublishPreviewScreenState extends State<ReelPublishPreviewScreen> {
     () async {
       String finalVideoUrl = fallbackUrl;
       if (bytesToUpload != null && bytesToUpload is Uint8List) {
+        if (bytesToUpload.length > 50 * 1024 * 1024) {
+          return;
+        }
         try {
           final user = AuthService.instance.currentUser;
           final uploaded = await WadiqApiService.instance.uploadVideoBytes(
@@ -636,10 +639,18 @@ class _ReelPublishPreviewScreenState extends State<ReelPublishPreviewScreen> {
             fileName: 'reel_${DateTime.now().millisecondsSinceEpoch}.mp4',
             ownerUsername: user.username,
           );
-          if (uploaded != null) {
-            finalVideoUrl = uploaded;
+          if (uploaded == null || uploaded.isEmpty) {
+            return;
           }
-        } catch (_) {}
+          finalVideoUrl = uploaded;
+        } catch (_) {
+          return;
+        }
+      }
+
+      if (finalVideoUrl.isEmpty ||
+          (!finalVideoUrl.startsWith('http') && !finalVideoUrl.startsWith('/api/media/'))) {
+        return;
       }
 
       await ReelService.instance.createReel(
