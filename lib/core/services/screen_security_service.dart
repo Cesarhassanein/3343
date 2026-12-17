@@ -14,6 +14,9 @@ class ScreenSecurityService extends ChangeNotifier with WidgetsBindingObserver {
 
   static const MethodChannel _channel = MethodChannel('com.wadiq.app/security');
 
+  /// Temporarily pauses all screen capture / screenshot protection & overlays.
+  static const bool temporaryPauseProtection = true;
+
   bool _initialized = false;
   bool _isProtectionEnabled = false;
   int _mediaProtectionCount = 0;
@@ -23,14 +26,16 @@ class ScreenSecurityService extends ChangeNotifier with WidgetsBindingObserver {
   int _captureAttemptCount = 0;
   Timer? _alertResetTimer;
 
-  bool get isProtectionEnabled => _isProtectionEnabled;
-  bool get isScreenCaptured => _isScreenCaptured;
-  bool get isAppObscured => _isAppObscured;
-  bool get isScreenshotAlertActive => _isScreenshotAlertActive;
+  bool get isProtectionEnabled => !temporaryPauseProtection && _isProtectionEnabled;
+  bool get isScreenCaptured => !temporaryPauseProtection && _isScreenCaptured;
+  bool get isAppObscured => !temporaryPauseProtection && _isAppObscured;
+  bool get isScreenshotAlertActive => !temporaryPauseProtection && _isScreenshotAlertActive;
   int get captureAttemptCount => _captureAttemptCount;
 
   bool get shouldHideContent =>
-      _isProtectionEnabled && (_isScreenCaptured || _isAppObscured || _isScreenshotAlertActive);
+      !temporaryPauseProtection &&
+      _isProtectionEnabled &&
+      (_isScreenCaptured || _isAppObscured || _isScreenshotAlertActive);
 
   Future<void> init() async {
     if (_initialized) return;
@@ -62,6 +67,7 @@ class ScreenSecurityService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void acquireMediaProtection() {
+    if (temporaryPauseProtection) return;
     _mediaProtectionCount++;
     if (_mediaProtectionCount == 1) {
       setSecureFlag(true);
@@ -69,6 +75,7 @@ class ScreenSecurityService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void releaseMediaProtection() {
+    if (temporaryPauseProtection) return;
     if (_mediaProtectionCount > 0) {
       _mediaProtectionCount--;
     }
@@ -78,10 +85,11 @@ class ScreenSecurityService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> setSecureFlag(bool enable) async {
-    _isProtectionEnabled = enable;
+    final effectiveEnable = temporaryPauseProtection ? false : enable;
+    _isProtectionEnabled = effectiveEnable;
     if (!kIsWeb) {
       try {
-        await _channel.invokeMethod(enable ? 'enableSecureScreen' : 'disableSecureScreen');
+        await _channel.invokeMethod(effectiveEnable ? 'enableSecureScreen' : 'disableSecureScreen');
       } catch (_) {}
     }
     notifyListeners();
@@ -103,6 +111,7 @@ class ScreenSecurityService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _handleScreenshotDetected() {
+    if (temporaryPauseProtection) return;
     _captureAttemptCount++;
     _isScreenshotAlertActive = true;
     notifyListeners();
