@@ -32,83 +32,73 @@ class WadiqBottomNavBar extends StatelessWidget {
     final dark = _resolveDarkMode();
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final activeIdx = currentIndex.clamp(0, 3);
+    final barHeight = 68.0 + bottomInset;
 
     return Directionality(
-      // Exact visual order from screenshot: [🏠 الرئيسية]   🔍   💬   👤
+      // Exact visual order from reference: [🏠 الرئيسية]   🔍   💬   👤
       textDirection: TextDirection.ltr,
-      child: Container(
-        color: Colors.transparent,
-        padding: EdgeInsets.fromLTRB(
-          10,
-          0,
-          10,
-          bottomInset > 0 ? bottomInset + 4 : 10,
-        ),
-        child: SizedBox(
-          height: 66,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final w = constraints.maxWidth;
-              const h = 66.0;
-              final clipper = _LiquidGlassNavClipper(
-                activeIndex: activeIdx,
-                itemCount: 4,
-              );
+      child: SizedBox(
+        height: barHeight,
+        width: double.infinity,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final h = barHeight;
+            final clipper = _DockedLiquidGlassClipper(
+              activeIndex: activeIdx,
+              itemCount: 4,
+            );
+            final clipPath = clipper.getClip(Size(w, h));
 
-              return Stack(
-                children: [
-                  // Soft outer drop shadow beneath the liquid-glass bar
-                  CustomPaint(
-                    size: Size(w, h),
-                    painter: _LiquidGlassShadowPainter(
-                      path: clipper.getClip(Size(w, h)),
-                    ),
-                  ),
-
-                  // Frosted blurred glass body clipped to the organic liquid shape
-                  ClipPath(
-                    clipper: clipper,
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                      child: Container(
-                        width: w,
-                        height: h,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: dark
-                                ? [
-                                    Colors.white.withValues(alpha: 0.18),
-                                    Colors.white.withValues(alpha: 0.08),
-                                  ]
-                                : [
-                                    Colors.white.withValues(alpha: 0.65),
-                                    Colors.white.withValues(alpha: 0.42),
-                                  ],
-                          ),
+            return Stack(
+              children: [
+                // Frosted blurred glass body docked flush to bottom & side edges
+                ClipPath(
+                  clipper: clipper,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                    child: Container(
+                      width: w,
+                      height: h,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: dark
+                              ? [
+                                  Colors.white.withValues(alpha: 0.16),
+                                  Colors.white.withValues(alpha: 0.08),
+                                ]
+                              : [
+                                  Colors.white.withValues(alpha: 0.72),
+                                  Colors.white.withValues(alpha: 0.48),
+                                ],
                         ),
                       ),
                     ),
                   ),
+                ),
 
-                  // Specular glass rim around the liquid shape
-                  IgnorePointer(
-                    child: CustomPaint(
-                      size: Size(w, h),
-                      painter: _LiquidGlassBorderPainter(
-                        path: clipper.getClip(Size(w, h)),
-                        color: dark
-                            ? Colors.white.withValues(alpha: 0.44)
-                            : const Color(0xFF628E7A).withValues(alpha: 0.42),
-                      ),
+                // Top specular glass rim only (not a closed cylinder)
+                IgnorePointer(
+                  child: CustomPaint(
+                    size: Size(w, h),
+                    painter: _DockedTopRimPainter(
+                      activeIndex: activeIdx,
+                      itemCount: 4,
+                      color: dark
+                          ? Colors.white.withValues(alpha: 0.42)
+                          : const Color(0xFF628E7A).withValues(alpha: 0.42),
                     ),
                   ),
+                ),
 
-                  // 4 interactive tabs aligned inside exact flex slots
-                  SizedBox(
+                // 4 interactive tabs aligned inside exact flex slots
+                Padding(
+                  padding: EdgeInsets.only(bottom: bottomInset),
+                  child: SizedBox(
                     width: w,
-                    height: h,
+                    height: 68,
                     child: Row(
                       children: List.generate(4, (i) {
                         final isSelected = i == activeIdx;
@@ -124,10 +114,10 @@ class WadiqBottomNavBar extends StatelessWidget {
                       }),
                     ),
                   ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -146,7 +136,7 @@ class WadiqBottomNavBar extends StatelessWidget {
         onTap: () => onTabSelected(index),
         behavior: HitTestBehavior.opaque,
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.fromLTRB(8, 7, 8, 9),
           child: Container(
             height: double.infinity,
             decoration: BoxDecoration(
@@ -159,14 +149,14 @@ class WadiqBottomNavBar extends StatelessWidget {
                         Colors.white.withValues(alpha: 0.12),
                       ]
                     : [
-                        Colors.white.withValues(alpha: 0.85),
-                        Colors.white.withValues(alpha: 0.55),
+                        Colors.white.withValues(alpha: 0.88),
+                        Colors.white.withValues(alpha: 0.58),
                       ],
               ),
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: dark
-                    ? Colors.white.withValues(alpha: 0.55)
+                    ? Colors.white.withValues(alpha: 0.52)
                     : const Color(0xFF628E7A).withValues(alpha: 0.48),
                 width: 1.05,
               ),
@@ -202,7 +192,7 @@ class WadiqBottomNavBar extends StatelessWidget {
       onTap: () => onTabSelected(index),
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.only(top: 7),
+        padding: const EdgeInsets.only(top: 12),
         child: Center(
           child: _buildExactVectorIcon(
             index,
@@ -240,165 +230,120 @@ class WadiqBottomNavBar extends StatelessWidget {
   }
 }
 
-/// Smooth organic silhouette matching the zoomed Liquid-Glass tab bar:
-/// Taller rounded capsule around the active tab tapering gently via a
-/// concave bridge into the lower frosted bar across the remaining 3 icons.
-class _LiquidGlassNavClipper extends CustomClipper<Path> {
+Path _buildDockedTopContour(Size size, int activeIndex, int itemCount) {
+  final w = size.width;
+  const totalFlex = 22.0 + 12.0 * 3; // 58.0
+
+  double slotLeft = 0;
+  for (int i = 0; i < activeIndex; i++) {
+    slotLeft += (12.0 / totalFlex) * w;
+  }
+  final slotWidth = (22.0 / totalFlex) * w;
+  final slotRight = slotLeft + slotWidth;
+
+  const topActive = 2.0;
+  const topRest = 14.0;
+  const rCorner = 24.0;
+
+  final path = Path();
+
+  if (activeIndex == 0) {
+    final domeEnd = slotRight - 2.0;
+    path.moveTo(0, topActive + 24);
+    path.quadraticBezierTo(0, topActive, 26, topActive);
+    path.lineTo((domeEnd - 16).clamp(26.0, domeEnd), topActive);
+    path.cubicTo(
+      domeEnd + 2, topActive,
+      domeEnd + 4, topRest,
+      (domeEnd + 18).clamp(domeEnd, w - rCorner), topRest,
+    );
+    path.lineTo(w - rCorner, topRest);
+    path.quadraticBezierTo(w, topRest, w, topRest + rCorner);
+  } else if (activeIndex == itemCount - 1) {
+    final domeStart = slotLeft + 2.0;
+    path.moveTo(0, topRest + rCorner);
+    path.quadraticBezierTo(0, topRest, rCorner, topRest);
+    path.lineTo((domeStart - 18).clamp(rCorner, domeStart), topRest);
+    path.cubicTo(
+      domeStart - 4, topRest,
+      domeStart - 2, topActive,
+      (domeStart + 16).clamp(domeStart, w - 26), topActive,
+    );
+    path.lineTo(w - 26, topActive);
+    path.quadraticBezierTo(w, topActive, w, topActive + 24);
+  } else {
+    final domeStart = slotLeft + 2.0;
+    final domeEnd = slotRight - 2.0;
+    path.moveTo(0, topRest + rCorner);
+    path.quadraticBezierTo(0, topRest, rCorner, topRest);
+    path.lineTo((domeStart - 16).clamp(rCorner, domeStart), topRest);
+    path.cubicTo(
+      domeStart - 2, topRest,
+      domeStart, topActive,
+      domeStart + 14, topActive,
+    );
+    path.lineTo(domeEnd - 14, topActive);
+    path.cubicTo(
+      domeEnd, topActive,
+      domeEnd + 2, topRest,
+      (domeEnd + 16).clamp(domeEnd, w - rCorner), topRest,
+    );
+    path.lineTo(w - rCorner, topRest);
+    path.quadraticBezierTo(w, topRest, w, topRest + rCorner);
+  }
+
+  return path;
+}
+
+/// Docked liquid-glass silhouette: curved dome over active tab, flat frosted shelf over
+/// remaining tabs, extending flush to left, right, and bottom edges (NOT a floating cylinder).
+class _DockedLiquidGlassClipper extends CustomClipper<Path> {
   final int activeIndex;
   final int itemCount;
 
-  _LiquidGlassNavClipper({
+  _DockedLiquidGlassClipper({
     required this.activeIndex,
     required this.itemCount,
   });
 
   @override
   Path getClip(Size size) {
-    final w = size.width;
-    final h = size.height;
-    const totalFlex = 22.0 + 12.0 * 3; // 58.0
-
-    double slotLeft = 0;
-    for (int i = 0; i < activeIndex; i++) {
-      slotLeft += (12.0 / totalFlex) * w;
-    }
-    final slotWidth = (22.0 / totalFlex) * w;
-    final slotRight = slotLeft + slotWidth;
-
-    const topActive = 2.0;
-    const topRest = 10.0;
-    const bottomY = 2.0; // Inset from bottom of h
-    final b = h - bottomY;
-
-    final path = Path();
-
-    if (activeIndex == 0) {
-      // Active dome on the left edge (exact match to screenshot)
-      const rLeft = 30.0;
-      const rRight = 27.0;
-      final domeEnd = slotRight - 2.0;
-
-      path.moveTo(rLeft, topActive);
-      // Top of active dome -> dip via smooth S-curve into lower bar
-      path.lineTo((domeEnd - 14).clamp(rLeft, domeEnd), topActive);
-      path.cubicTo(
-        domeEnd + 2, topActive,
-        domeEnd + 4, topRest,
-        (domeEnd + 18).clamp(domeEnd, w - rRight), topRest,
-      );
-      // Flat top across the 3 unselected icons
-      path.lineTo(w - rRight, topRest);
-      // Right rounded end
-      path.arcToPoint(
-        Offset(w - rRight, b),
-        radius: const Radius.circular(rRight),
-        clockwise: true,
-      );
-      // Smooth continuous bottom edge
-      path.lineTo(rLeft, b);
-      // Left rounded end around active dome
-      path.arcToPoint(
-        const Offset(rLeft, topActive),
-        radius: const Radius.circular(rLeft),
-        clockwise: true,
-      );
-    } else if (activeIndex == itemCount - 1) {
-      // Active dome on the right edge
-      const rRight = 30.0;
-      const rLeft = 27.0;
-      final domeStart = slotLeft + 2.0;
-
-      path.moveTo(rLeft, topRest);
-      path.lineTo((domeStart - 18).clamp(rLeft, domeStart), topRest);
-      path.cubicTo(
-        domeStart - 4, topRest,
-        domeStart - 2, topActive,
-        (domeStart + 14).clamp(domeStart, w - rRight), topActive,
-      );
-      path.lineTo(w - rRight, topActive);
-      path.arcToPoint(
-        Offset(w - rRight, b),
-        radius: const Radius.circular(rRight),
-        clockwise: true,
-      );
-      path.lineTo(rLeft, b);
-      path.arcToPoint(
-        const Offset(rLeft, topRest),
-        radius: const Radius.circular(rLeft),
-        clockwise: true,
-      );
-    } else {
-      // Active dome in a middle slot
-      const rEnd = 27.0;
-      final domeStart = slotLeft + 2.0;
-      final domeEnd = slotRight - 2.0;
-
-      path.moveTo(rEnd, topRest);
-      path.lineTo((domeStart - 14).clamp(rEnd, domeStart), topRest);
-      path.cubicTo(
-        domeStart - 2, topRest,
-        domeStart, topActive,
-        domeStart + 12, topActive,
-      );
-      path.lineTo(domeEnd - 12, topActive);
-      path.cubicTo(
-        domeEnd, topActive,
-        domeEnd + 2, topRest,
-        (domeEnd + 14).clamp(domeEnd, w - rEnd), topRest,
-      );
-      path.lineTo(w - rEnd, topRest);
-      path.arcToPoint(
-        Offset(w - rEnd, b),
-        radius: const Radius.circular(rEnd),
-        clockwise: true,
-      );
-      path.lineTo(rEnd, b);
-      path.arcToPoint(
-        const Offset(rEnd, topRest),
-        radius: const Radius.circular(rEnd),
-        clockwise: true,
-      );
-    }
-
+    final path = _buildDockedTopContour(size, activeIndex, itemCount);
+    path.lineTo(size.width, size.height);
+    path.lineTo(0, size.height);
     path.close();
     return path;
   }
 
   @override
-  bool shouldReclip(covariant _LiquidGlassNavClipper oldClipper) =>
+  bool shouldReclip(covariant _DockedLiquidGlassClipper oldClipper) =>
       oldClipper.activeIndex != activeIndex || oldClipper.itemCount != itemCount;
 }
 
-class _LiquidGlassShadowPainter extends CustomPainter {
-  final Path path;
-  _LiquidGlassShadowPainter({required this.path});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawShadow(path, Colors.black.withValues(alpha: 0.35), 10, true);
-  }
-
-  @override
-  bool shouldRepaint(covariant _LiquidGlassShadowPainter oldDelegate) => true;
-}
-
-class _LiquidGlassBorderPainter extends CustomPainter {
-  final Path path;
+class _DockedTopRimPainter extends CustomPainter {
+  final int activeIndex;
+  final int itemCount;
   final Color color;
-  _LiquidGlassBorderPainter({required this.path, required this.color});
+
+  _DockedTopRimPainter({
+    required this.activeIndex,
+    required this.itemCount,
+    required this.color,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
+    final contour = _buildDockedTopContour(size, activeIndex, itemCount);
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-    canvas.drawPath(path, paint);
+      ..strokeWidth = 1.05;
+    canvas.drawPath(contour, paint);
   }
 
   @override
-  bool shouldRepaint(covariant _LiquidGlassBorderPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _DockedTopRimPainter oldDelegate) =>
+      oldDelegate.activeIndex != activeIndex || oldDelegate.color != color;
 }
 
 /// Custom solid rounded house icon with a centered pill cutout (exact match to screenshot).
@@ -487,7 +432,6 @@ class _LiquidSearchIconPainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
-/// Rounded speech bubble outline with two small inner lines (exact match to screenshot).
 class _LiquidChatIconPainter extends CustomPainter {
   final Color color;
   final bool filled;
@@ -525,7 +469,6 @@ class _LiquidChatIconPainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.filled != filled;
 }
 
-/// Clean closed rounded person outline (exact match to screenshot).
 class _LiquidProfileIconPainter extends CustomPainter {
   final Color color;
   final bool filled;
