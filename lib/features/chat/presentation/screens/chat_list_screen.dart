@@ -890,7 +890,7 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
         backgroundColor: _bgColor,
         body: _isDarkMode
             ? ChatWallpaperBackground(
-                patternOpacity: 1.0,
+                patternOpacity: 0.35,
                 child: content,
               )
             : content,

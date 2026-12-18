@@ -97,6 +97,10 @@ class StoryService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  List<StoryModel> getAllActiveStories() {
+    return _stories.where((s) => !s.isExpired).toList();
+  }
+
   List<StoryModel> getUserActiveStories(String username) {
     final clean = username.replaceAll('@', '').trim().toLowerCase();
     return _stories

@@ -29,11 +29,11 @@ class WadiqBottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = _resolveDarkMode();
     final capsuleBg = dark
-        ? const Color(0xFF1A2836).withValues(alpha: 0.34)
-        : Colors.white.withValues(alpha: 0.45);
+        ? Colors.white.withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.55);
     final borderColor = dark
-        ? Colors.white.withValues(alpha: 0.22)
-        : const Color(0xFF628E7A).withValues(alpha: 0.35);
+        ? Colors.white.withValues(alpha: 0.34)
+        : const Color(0xFF628E7A).withValues(alpha: 0.38);
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Directionality(
@@ -41,34 +41,34 @@ class WadiqBottomNavBar extends StatelessWidget {
       child: Container(
         color: Colors.transparent,
         padding: EdgeInsets.fromLTRB(
-          16,
+          14,
           4,
-          16,
+          14,
           bottomInset > 0 ? bottomInset + 6 : 12,
         ),
         child: Container(
-          height: 62,
+          height: 60,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(32),
+            borderRadius: BorderRadius.circular(34),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.22),
-                blurRadius: 18,
+                color: Colors.black.withValues(alpha: 0.24),
+                blurRadius: 20,
                 offset: const Offset(0, 6),
               ),
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(32),
+            borderRadius: BorderRadius.circular(34),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
               child: Container(
                 decoration: BoxDecoration(
                   color: capsuleBg,
-                  borderRadius: BorderRadius.circular(32),
-                  border: Border.all(color: borderColor, width: 1.0),
+                  borderRadius: BorderRadius.circular(34),
+                  border: Border.all(color: borderColor, width: 1.05),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -88,14 +88,14 @@ class WadiqBottomNavBar extends StatelessWidget {
                     ),
                     _buildNavItem(
                       index: 2,
-                      icon: Icons.chat_bubble_rounded,
-                      outlineIcon: Icons.chat_bubble_outline_rounded,
+                      icon: Icons.sms_outlined,
+                      outlineIcon: Icons.sms_outlined,
                       label: "المراسلات",
                       dark: dark,
                     ),
                     _buildNavItem(
                       index: 3,
-                      icon: Icons.person_rounded,
+                      icon: Icons.person_outline_rounded,
                       outlineIcon: Icons.person_outline_rounded,
                       label: "البروفايل",
                       dark: dark,
@@ -119,7 +119,7 @@ class WadiqBottomNavBar extends StatelessWidget {
   }) {
     final bool isSelected = currentIndex == index;
     final Color activeColor = dark ? Colors.white : const Color(0xFF111827);
-    final Color inactiveColor = dark ? Colors.white.withValues(alpha: 0.78) : const Color(0xFF374151);
+    final Color inactiveColor = dark ? Colors.white.withValues(alpha: 0.90) : const Color(0xFF374151);
 
     return GestureDetector(
       onTap: () => onTabSelected(index),
@@ -132,11 +132,11 @@ class WadiqBottomNavBar extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: isSelected
-              ? (dark ? Colors.white.withValues(alpha: 0.16) : Colors.black.withValues(alpha: 0.08))
+              ? (dark ? Colors.white.withValues(alpha: 0.22) : Colors.black.withValues(alpha: 0.08))
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(26),
           border: isSelected
-              ? Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1.0)
+              ? Border.all(color: Colors.white.withValues(alpha: 0.55), width: 1.05)
               : null,
         ),
         child: Row(
@@ -152,7 +152,7 @@ class WadiqBottomNavBar extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 13.5,
                   color: activeColor,
                   fontWeight: FontWeight.bold,
                 ),

@@ -16,11 +16,13 @@ import '../../../../core/widgets/protected_media_guard.dart';
 
 class ReelsScreen extends StatefulWidget {
   final bool isActive;
+  final bool embeddedInHome;
   final VoidCallback? onBackPressed;
 
   const ReelsScreen({
     super.key,
     this.isActive = true,
+    this.embeddedInHome = false,
     this.onBackPressed,
   });
 
@@ -1743,70 +1745,45 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               },
             ),
 
-          // 2. TOP TRANSPARENT GLASS BAR (Always Back + Transparent Filters + Search & Camera)
-          Positioned(
-            top: topPad + 10,
-            left: 14,
-            right: 14,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                // Left Glass Back Button (Always visible on Reels)
-                _buildGlassCircleButton(
-                  icon: Icons.chevron_left_rounded,
-                  iconSize: 22,
-                  size: 36,
-                  fillColor: Colors.black.withValues(alpha: 0.20),
-                  borderColor: Colors.white.withValues(alpha: 0.25),
-                  onTap: () {
-                    if (widget.onBackPressed != null) {
-                      widget.onBackPressed!();
-                    } else if (canPop) {
-                      Navigator.pop(context);
-                    }
-                  },
-                ),
-
-                // Center Transparent Glass Filter Pill
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2.5),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.20),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 0.9),
+          // 2. TOP TRANSPARENT GLASS BAR (Hidden when embedded under Home header)
+          if (!widget.embeddedInHome)
+            Positioned(
+              top: topPad + 10,
+              left: 14,
+              right: 14,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildGlassCircleButton(
+                    icon: Icons.chevron_left_rounded,
+                    iconSize: 22,
+                    size: 36,
+                    fillColor: Colors.black.withValues(alpha: 0.20),
+                    borderColor: Colors.white.withValues(alpha: 0.25),
+                    onTap: () {
+                      if (widget.onBackPressed != null) {
+                        widget.onBackPressed!();
+                      } else if (canPop) {
+                        Navigator.pop(context);
+                      }
+                    },
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildFilterPill("العام", 0),
-                      const SizedBox(width: 3),
-                      _buildFilterPill("أتابعهم", 1),
-                    ],
+                  _buildGlassCircleButton(
+                    icon: Icons.camera_alt_outlined,
+                    iconSize: 18,
+                    size: 36,
+                    fillColor: Colors.black.withValues(alpha: 0.20),
+                    borderColor: Colors.white.withValues(alpha: 0.25),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
+                      ).then((_) => _loadReels());
+                    },
                   ),
-                ),
-
-                // Right Glass Action (Camera only; Search moved to bottom nav)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildGlassCircleButton(
-                      icon: Icons.camera_alt_outlined,
-                      iconSize: 18,
-                      size: 36,
-                      fillColor: Colors.black.withValues(alpha: 0.20),
-                      borderColor: Colors.white.withValues(alpha: 0.25),
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
-                        ).then((_) => _loadReels());
-                      },
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
