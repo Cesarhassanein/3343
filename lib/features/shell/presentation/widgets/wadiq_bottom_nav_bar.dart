@@ -25,84 +25,69 @@ class WadiqBottomNavBar extends StatelessWidget {
     return AuthSessionTheme.isDarkMode;
   }
 
-  static const _labels = ["الرئيسية", "البحث", "المراسلات", "البروفايل"];
+  static const _labels = ["الرئيسية", "البحث", "المراسلات", "الملف الشخصي"];
+  static const Color _activeGreen = Color(0xFF73D13D);
+  static const Color _activeCircleBg = Color(0xFF1C3A16);
 
   @override
   Widget build(BuildContext context) {
     final dark = _resolveDarkMode();
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final activeIdx = currentIndex.clamp(0, 3);
-    final barHeight = 68.0 + bottomInset;
 
     return Directionality(
-      // Exact visual order from reference: [🏠 الرئيسية]   🔍   💬   👤
+      // Exact visual order from reference: الرئيسية | البحث | المراسلات | الملف الشخصي
       textDirection: TextDirection.ltr,
-      child: SizedBox(
-        height: barHeight,
-        width: double.infinity,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final w = constraints.maxWidth;
-            final h = barHeight;
-            final clipper = _DockedLiquidGlassClipper(
-              activeIndex: activeIdx,
-              itemCount: 4,
-            );
-
-            return Stack(
-              children: [
-                // Frosted blurred glass body docked flush to bottom & side edges
-                ClipPath(
-                  clipper: clipper,
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                    child: Container(
-                      width: w,
-                      height: h,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: dark
-                              ? [
-                                  Colors.white.withValues(alpha: 0.16),
-                                  Colors.white.withValues(alpha: 0.08),
-                                ]
-                              : [
-                                  Colors.white.withValues(alpha: 0.72),
-                                  Colors.white.withValues(alpha: 0.48),
-                                ],
-                        ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(18, 0, 18, bottomInset + 14),
+        child: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 370),
+            child: Container(
+              height: 66,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(36),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: dark ? 0.35 : 0.12),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(36),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(36),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: dark
+                            ? [
+                                Colors.white.withValues(alpha: 0.18),
+                                Colors.white.withValues(alpha: 0.08),
+                              ]
+                            : [
+                                Colors.white.withValues(alpha: 0.78),
+                                Colors.white.withValues(alpha: 0.56),
+                              ],
+                      ),
+                      border: Border.all(
+                        color: dark
+                            ? Colors.white.withValues(alpha: 0.32)
+                            : const Color(0xFF628E7A).withValues(alpha: 0.34),
+                        width: 0.9,
                       ),
                     ),
-                  ),
-                ),
-
-                // Top specular glass rim only (not a closed cylinder)
-                IgnorePointer(
-                  child: CustomPaint(
-                    size: Size(w, h),
-                    painter: _DockedTopRimPainter(
-                      activeIndex: activeIdx,
-                      itemCount: 4,
-                      color: dark
-                          ? Colors.white.withValues(alpha: 0.28)
-                          : const Color(0xFF628E7A).withValues(alpha: 0.30),
-                    ),
-                  ),
-                ),
-
-                // 4 interactive tabs aligned inside exact flex slots
-                Padding(
-                  padding: EdgeInsets.only(bottom: bottomInset),
-                  child: SizedBox(
-                    width: w,
-                    height: 68,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                     child: Row(
                       children: List.generate(4, (i) {
                         final isSelected = i == activeIdx;
                         return Expanded(
-                          flex: isSelected ? 22 : 12,
                           child: _buildTabItem(
                             index: i,
                             label: _labels[i],
@@ -114,9 +99,9 @@ class WadiqBottomNavBar extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
-            );
-          },
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -128,76 +113,53 @@ class WadiqBottomNavBar extends StatelessWidget {
     required bool isSelected,
     required bool dark,
   }) {
-    final color = dark ? Colors.white : const Color(0xFF111827);
-
-    if (isSelected) {
-      return GestureDetector(
-        onTap: () => onTabSelected(index),
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 7, 8, 9),
-          child: Container(
-            height: double.infinity,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: dark
-                    ? [
-                        Colors.white.withValues(alpha: 0.24),
-                        Colors.white.withValues(alpha: 0.12),
-                      ]
-                    : [
-                        Colors.white.withValues(alpha: 0.88),
-                        Colors.white.withValues(alpha: 0.58),
-                      ],
-              ),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(
-                color: dark
-                    ? Colors.white.withValues(alpha: 0.52)
-                    : const Color(0xFF628E7A).withValues(alpha: 0.48),
-                width: 1.05,
-              ),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildExactVectorIcon(index, filled: true, color: color, size: 22),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: color,
-                      fontWeight: FontWeight.w700,
-                      fontFamily: 'Cairo',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    final inactiveColor = dark
+        ? Colors.white.withValues(alpha: 0.92)
+        : const Color(0xFF1F2937);
 
     return GestureDetector(
       onTap: () => onTabSelected(index),
       behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: Center(
-          child: _buildExactVectorIcon(
-            index,
-            filled: false,
-            color: color.withValues(alpha: 0.92),
-            size: 22,
+      child: Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          width: double.infinity,
+          height: double.infinity,
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(30),
+            color: isSelected
+                ? (dark
+                    ? _activeCircleBg.withValues(alpha: 0.92)
+                    : _activeGreen.withValues(alpha: 0.16))
+                : Colors.transparent,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildExactVectorIcon(
+                index,
+                filled: isSelected,
+                color: isSelected ? _activeGreen : inactiveColor,
+                size: 21,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: dark
+                      ? Colors.white.withValues(alpha: isSelected ? 0.96 : 0.88)
+                      : const Color(0xFF111827),
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -213,144 +175,27 @@ class WadiqBottomNavBar extends StatelessWidget {
     CustomPainter painter;
     switch (index) {
       case 0:
-        painter = _LiquidHomeIconPainter(color: color, filled: filled);
+        painter = _PillHomeIconPainter(color: color, filled: filled);
         break;
       case 1:
-        painter = _LiquidSearchIconPainter(color: color);
+        painter = _PillSearchIconPainter(color: color, active: filled);
         break;
       case 2:
-        painter = _LiquidChatIconPainter(color: color, filled: filled);
+        painter = _PillChatIconPainter(color: color, active: filled);
         break;
       default:
-        painter = _LiquidProfileIconPainter(color: color, filled: filled);
+        painter = _PillProfileIconPainter(color: color, filled: filled);
         break;
     }
     return CustomPaint(size: Size(size, size), painter: painter);
   }
 }
 
-Path _buildDockedTopContour(Size size, int activeIndex, int itemCount) {
-  final w = size.width;
-  const totalFlex = 22.0 + 12.0 * 3; // 58.0
-
-  double slotLeft = 0;
-  for (int i = 0; i < activeIndex; i++) {
-    slotLeft += (12.0 / totalFlex) * w;
-  }
-  final slotWidth = (22.0 / totalFlex) * w;
-  final slotRight = slotLeft + slotWidth;
-
-  const topActive = 2.0;
-  const topRest = 14.0;
-  const rCorner = 24.0;
-
-  final path = Path();
-
-  if (activeIndex == 0) {
-    final domeEnd = slotRight - 2.0;
-    path.moveTo(0, topActive + 24);
-    path.quadraticBezierTo(0, topActive, 26, topActive);
-    path.lineTo((domeEnd - 16).clamp(26.0, domeEnd), topActive);
-    path.cubicTo(
-      domeEnd + 2, topActive,
-      domeEnd + 4, topRest,
-      (domeEnd + 18).clamp(domeEnd, w - rCorner), topRest,
-    );
-    path.lineTo(w - rCorner, topRest);
-    path.quadraticBezierTo(w, topRest, w, topRest + rCorner);
-  } else if (activeIndex == itemCount - 1) {
-    final domeStart = slotLeft + 2.0;
-    path.moveTo(0, topRest + rCorner);
-    path.quadraticBezierTo(0, topRest, rCorner, topRest);
-    path.lineTo((domeStart - 18).clamp(rCorner, domeStart), topRest);
-    path.cubicTo(
-      domeStart - 4, topRest,
-      domeStart - 2, topActive,
-      (domeStart + 16).clamp(domeStart, w - 26), topActive,
-    );
-    path.lineTo(w - 26, topActive);
-    path.quadraticBezierTo(w, topActive, w, topActive + 24);
-  } else {
-    final domeStart = slotLeft + 2.0;
-    final domeEnd = slotRight - 2.0;
-    path.moveTo(0, topRest + rCorner);
-    path.quadraticBezierTo(0, topRest, rCorner, topRest);
-    path.lineTo((domeStart - 16).clamp(rCorner, domeStart), topRest);
-    path.cubicTo(
-      domeStart - 2, topRest,
-      domeStart, topActive,
-      domeStart + 14, topActive,
-    );
-    path.lineTo(domeEnd - 14, topActive);
-    path.cubicTo(
-      domeEnd, topActive,
-      domeEnd + 2, topRest,
-      (domeEnd + 16).clamp(domeEnd, w - rCorner), topRest,
-    );
-    path.lineTo(w - rCorner, topRest);
-    path.quadraticBezierTo(w, topRest, w, topRest + rCorner);
-  }
-
-  return path;
-}
-
-/// Docked liquid-glass silhouette: curved dome over active tab, flat frosted shelf over
-/// remaining tabs, extending flush to left, right, and bottom edges (NOT a floating cylinder).
-class _DockedLiquidGlassClipper extends CustomClipper<Path> {
-  final int activeIndex;
-  final int itemCount;
-
-  _DockedLiquidGlassClipper({
-    required this.activeIndex,
-    required this.itemCount,
-  });
-
-  @override
-  Path getClip(Size size) {
-    final path = _buildDockedTopContour(size, activeIndex, itemCount);
-    path.lineTo(size.width, size.height);
-    path.lineTo(0, size.height);
-    path.close();
-    return path;
-  }
-
-  @override
-  bool shouldReclip(covariant _DockedLiquidGlassClipper oldClipper) =>
-      oldClipper.activeIndex != activeIndex || oldClipper.itemCount != itemCount;
-}
-
-class _DockedTopRimPainter extends CustomPainter {
-  final int activeIndex;
-  final int itemCount;
-  final Color color;
-
-  _DockedTopRimPainter({
-    required this.activeIndex,
-    required this.itemCount,
-    required this.color,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final contour = _buildDockedTopContour(size, activeIndex, itemCount);
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.05;
-    canvas.drawPath(contour, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _DockedTopRimPainter oldDelegate) =>
-      oldDelegate.activeIndex != activeIndex || oldDelegate.color != color;
-}
-
-/// Custom solid rounded house icon with a centered pill cutout (exact match to screenshot).
-class _LiquidHomeIconPainter extends CustomPainter {
+class _PillHomeIconPainter extends CustomPainter {
   final Color color;
   final bool filled;
 
-  _LiquidHomeIconPainter({required this.color, required this.filled});
+  _PillHomeIconPainter({required this.color, required this.filled});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -358,18 +203,18 @@ class _LiquidHomeIconPainter extends CustomPainter {
     final h = size.height;
 
     final housePath = Path()
-      ..moveTo(w * 0.50, h * 0.12)
-      ..quadraticBezierTo(w * 0.44, h * 0.12, w * 0.38, h * 0.18)
-      ..lineTo(w * 0.14, h * 0.41)
-      ..quadraticBezierTo(w * 0.10, h * 0.45, w * 0.10, h * 0.51)
-      ..lineTo(w * 0.10, h * 0.78)
-      ..quadraticBezierTo(w * 0.10, h * 0.88, w * 0.21, h * 0.88)
-      ..lineTo(w * 0.79, h * 0.88)
-      ..quadraticBezierTo(w * 0.90, h * 0.88, w * 0.90, h * 0.78)
-      ..lineTo(w * 0.90, h * 0.51)
-      ..quadraticBezierTo(w * 0.90, h * 0.45, w * 0.86, h * 0.41)
-      ..lineTo(w * 0.62, h * 0.18)
-      ..quadraticBezierTo(w * 0.56, h * 0.12, w * 0.50, h * 0.12)
+      ..moveTo(w * 0.50, h * 0.13)
+      ..quadraticBezierTo(w * 0.44, h * 0.13, w * 0.39, h * 0.18)
+      ..lineTo(w * 0.15, h * 0.40)
+      ..quadraticBezierTo(w * 0.11, h * 0.44, w * 0.11, h * 0.51)
+      ..lineTo(w * 0.11, h * 0.77)
+      ..quadraticBezierTo(w * 0.11, h * 0.87, w * 0.22, h * 0.87)
+      ..lineTo(w * 0.78, h * 0.87)
+      ..quadraticBezierTo(w * 0.89, h * 0.87, w * 0.89, h * 0.77)
+      ..lineTo(w * 0.89, h * 0.51)
+      ..quadraticBezierTo(w * 0.89, h * 0.44, w * 0.85, h * 0.40)
+      ..lineTo(w * 0.61, h * 0.18)
+      ..quadraticBezierTo(w * 0.56, h * 0.13, w * 0.50, h * 0.13)
       ..close();
 
     if (filled) {
@@ -377,11 +222,11 @@ class _LiquidHomeIconPainter extends CustomPainter {
         ..addRRect(
           RRect.fromRectAndRadius(
             Rect.fromCenter(
-              center: Offset(w * 0.50, h * 0.65),
-              width: w * 0.24,
-              height: h * 0.09,
+              center: Offset(w * 0.50, h * 0.69),
+              width: w * 0.11,
+              height: h * 0.16,
             ),
-            Radius.circular(h * 0.045),
+            Radius.circular(w * 0.055),
           ),
         );
       final combined = Path.combine(PathOperation.difference, housePath, cutout);
@@ -397,20 +242,31 @@ class _LiquidHomeIconPainter extends CustomPainter {
         Paint()
           ..color = color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.85
+          ..strokeWidth = 1.8
           ..strokeJoin = StrokeJoin.round,
+      );
+      canvas.drawLine(
+        Offset(w * 0.50, h * 0.63),
+        Offset(w * 0.50, h * 0.74),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8
+          ..strokeCap = StrokeCap.round,
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _LiquidHomeIconPainter oldDelegate) =>
+  bool shouldRepaint(covariant _PillHomeIconPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.filled != filled;
 }
 
-class _LiquidSearchIconPainter extends CustomPainter {
+class _PillSearchIconPainter extends CustomPainter {
   final Color color;
-  _LiquidSearchIconPainter({required this.color});
+  final bool active;
+
+  _PillSearchIconPainter({required this.color, required this.active});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -419,22 +275,23 @@ class _LiquidSearchIconPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
+      ..strokeWidth = active ? 2.1 : 1.8
       ..strokeCap = StrokeCap.round;
 
-    canvas.drawCircle(Offset(w * 0.44, h * 0.44), w * 0.28, paint);
-    canvas.drawLine(Offset(w * 0.65, h * 0.65), Offset(w * 0.86, h * 0.86), paint);
+    canvas.drawCircle(Offset(w * 0.44, h * 0.44), w * 0.27, paint);
+    canvas.drawLine(Offset(w * 0.64, h * 0.64), Offset(w * 0.85, h * 0.85), paint);
   }
 
   @override
-  bool shouldRepaint(covariant _LiquidSearchIconPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _PillSearchIconPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.active != active;
 }
 
-class _LiquidChatIconPainter extends CustomPainter {
+class _PillChatIconPainter extends CustomPainter {
   final Color color;
-  final bool filled;
-  _LiquidChatIconPainter({required this.color, required this.filled});
+  final bool active;
+
+  _PillChatIconPainter({required this.color, required this.active});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -443,35 +300,34 @@ class _LiquidChatIconPainter extends CustomPainter {
     final stroke = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = filled ? 2.1 : 1.85
+      ..strokeWidth = active ? 2.1 : 1.8
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     final bubble = Path()
-      ..moveTo(w * 0.50, h * 0.14)
-      ..cubicTo(w * 0.77, h * 0.14, w * 0.90, h * 0.28, w * 0.90, h * 0.48)
-      ..cubicTo(w * 0.90, h * 0.68, w * 0.77, h * 0.81, w * 0.50, h * 0.81)
-      ..lineTo(w * 0.34, h * 0.81)
-      ..lineTo(w * 0.16, h * 0.89)
-      ..lineTo(w * 0.21, h * 0.73)
-      ..cubicTo(w * 0.13, h * 0.67, w * 0.10, h * 0.58, w * 0.10, h * 0.48)
-      ..cubicTo(w * 0.10, h * 0.28, w * 0.23, h * 0.14, w * 0.50, h * 0.14)
+      ..moveTo(w * 0.50, h * 0.16)
+      ..cubicTo(w * 0.76, h * 0.16, w * 0.89, h * 0.30, w * 0.89, h * 0.49)
+      ..cubicTo(w * 0.89, h * 0.68, w * 0.76, h * 0.82, w * 0.50, h * 0.82)
+      ..lineTo(w * 0.35, h * 0.82)
+      ..lineTo(w * 0.16, h * 0.88)
+      ..lineTo(w * 0.21, h * 0.72)
+      ..cubicTo(w * 0.14, h * 0.66, w * 0.11, h * 0.58, w * 0.11, h * 0.49)
+      ..cubicTo(w * 0.11, h * 0.30, w * 0.24, h * 0.16, w * 0.50, h * 0.16)
       ..close();
 
     canvas.drawPath(bubble, stroke);
-    canvas.drawLine(Offset(w * 0.34, h * 0.42), Offset(w * 0.66, h * 0.42), stroke);
-    canvas.drawLine(Offset(w * 0.34, h * 0.55), Offset(w * 0.56, h * 0.55), stroke);
   }
 
   @override
-  bool shouldRepaint(covariant _LiquidChatIconPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.filled != filled;
+  bool shouldRepaint(covariant _PillChatIconPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.active != active;
 }
 
-class _LiquidProfileIconPainter extends CustomPainter {
+class _PillProfileIconPainter extends CustomPainter {
   final Color color;
   final bool filled;
-  _LiquidProfileIconPainter({required this.color, required this.filled});
+
+  _PillProfileIconPainter({required this.color, required this.filled});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -480,25 +336,25 @@ class _LiquidProfileIconPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = filled ? PaintingStyle.fill : PaintingStyle.stroke
-      ..strokeWidth = 1.85
+      ..strokeWidth = 1.8
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    canvas.drawCircle(Offset(w * 0.50, h * 0.32), w * 0.17, paint);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.31), w * 0.16, paint);
 
     final body = Path()
-      ..moveTo(w * 0.20, h * 0.79)
-      ..cubicTo(w * 0.20, h * 0.61, w * 0.33, h * 0.56, w * 0.50, h * 0.56)
-      ..cubicTo(w * 0.67, h * 0.56, w * 0.80, h * 0.61, w * 0.80, h * 0.79)
-      ..quadraticBezierTo(w * 0.80, h * 0.86, w * 0.72, h * 0.86)
-      ..lineTo(w * 0.28, h * 0.86)
-      ..quadraticBezierTo(w * 0.20, h * 0.86, w * 0.20, h * 0.79)
+      ..moveTo(w * 0.21, h * 0.78)
+      ..cubicTo(w * 0.21, h * 0.61, w * 0.33, h * 0.56, w * 0.50, h * 0.56)
+      ..cubicTo(w * 0.67, h * 0.56, w * 0.79, h * 0.61, w * 0.79, h * 0.78)
+      ..quadraticBezierTo(w * 0.79, h * 0.85, w * 0.71, h * 0.85)
+      ..lineTo(w * 0.29, h * 0.85)
+      ..quadraticBezierTo(w * 0.21, h * 0.85, w * 0.21, h * 0.78)
       ..close();
 
     canvas.drawPath(body, paint);
   }
 
   @override
-  bool shouldRepaint(covariant _LiquidProfileIconPainter oldDelegate) =>
+  bool shouldRepaint(covariant _PillProfileIconPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.filled != filled;
 }

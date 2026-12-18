@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
@@ -1929,70 +1930,62 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               ),
             ),
 
-          // Compact Transparent Right-Side Glass Action Dock (centered vertically on the right edge)
+          // Centered Ultra-Transparent Right-Edge Glass Action Dock (matching Home feed)
           Positioned(
             right: 0,
             top: 0,
             bottom: 0,
             child: Center(
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(6, 10, 7, 10),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.22),
-                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(22)),
-                  border: Border(
-                    top: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
-                    left: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
-                    bottom: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.85),
-                  ),
-                ),
-                child: Row(
-                  textDirection: TextDirection.ltr,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Subtle thin vertical handle bar on the inner left edge
-                    Container(
-                      width: 2.5,
-                      height: 24,
-                      margin: const EdgeInsets.only(right: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(2),
+              child: ClipRRect(
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                    decoration: BoxDecoration(
+                      borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+                      color: Colors.white.withValues(alpha: 0.05),
+                      border: Border(
+                        top: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
+                        left: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
+                        bottom: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
                       ),
                     ),
-                    Column(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _buildActionItem(
+                        _buildGlassReelAction(
                           icon: reel.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                          color: reel.isLiked ? _wadiqGreen : Colors.white,
-                          label: _formatCount(reel.likesCount),
+                          color: reel.isLiked ? _wadiqGreen : Colors.white.withValues(alpha: 0.94),
+                          isActive: reel.isLiked,
                           onTap: () => setState(() => ReelService.instance.toggleLike(reel)),
                         ),
-                        const SizedBox(height: 8),
-                        _buildActionItem(
+                        const SizedBox(height: 12),
+                        _buildGlassReelAction(
                           icon: reel.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                          color: reel.isSaved ? _wadiqGreen : Colors.white,
-                          label: reel.isSaved ? "محفوظ" : "حفظ",
+                          color: reel.isSaved ? _wadiqGreen : Colors.white.withValues(alpha: 0.94),
+                          isActive: reel.isSaved,
                           onTap: () => _saveReel(reel),
                         ),
-                        const SizedBox(height: 8),
-                        _buildActionItem(
-                          icon: Icons.chat_bubble_outline_rounded,
-                          color: Colors.white,
-                          label: _formatCount(reel.commentsCount),
+                        const SizedBox(height: 12),
+                        _buildGlassReelAction(
+                          customPainter: _ReelExactChatBubblePainter(
+                            color: Colors.white.withValues(alpha: 0.94),
+                          ),
+                          color: Colors.white.withValues(alpha: 0.94),
                           onTap: () => _showCommentsSheet(context, reel),
                         ),
-                        const SizedBox(height: 8),
-                        _buildActionItem(
-                          icon: Icons.reply_rounded,
-                          color: Colors.white,
-                          label: "",
+                        const SizedBox(height: 12),
+                        _buildGlassReelAction(
+                          customPainter: _ReelExactForwardSharePainter(
+                            color: Colors.white.withValues(alpha: 0.94),
+                          ),
+                          color: Colors.white.withValues(alpha: 0.94),
                           onTap: () => _shareReel(reel),
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -2329,4 +2322,105 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
       ),
     );
   }
+
+  Widget _buildGlassReelAction({
+    IconData? icon,
+    CustomPainter? customPainter,
+    required Color color,
+    required VoidCallback onTap,
+    bool isActive = false,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isActive
+              ? _wadiqGreen.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.06),
+          border: Border.all(
+            color: isActive
+                ? _wadiqGreen.withValues(alpha: 0.34)
+                : Colors.white.withValues(alpha: 0.18),
+            width: 0.6,
+          ),
+        ),
+        child: Center(
+          child: customPainter != null
+              ? CustomPaint(size: const Size(18, 18), painter: customPainter)
+              : Icon(icon, color: color, size: 18),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReelExactChatBubblePainter extends CustomPainter {
+  final Color color;
+  _ReelExactChatBubblePainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final path = Path()
+      ..moveTo(w * 0.50, h * 0.14)
+      ..cubicTo(w * 0.77, h * 0.14, w * 0.89, h * 0.28, w * 0.89, h * 0.49)
+      ..cubicTo(w * 0.89, h * 0.70, w * 0.77, h * 0.83, w * 0.50, h * 0.83)
+      ..lineTo(w * 0.34, h * 0.83)
+      ..lineTo(w * 0.15, h * 0.90)
+      ..lineTo(w * 0.21, h * 0.73)
+      ..cubicTo(w * 0.13, h * 0.67, w * 0.11, h * 0.58, w * 0.11, h * 0.49)
+      ..cubicTo(w * 0.11, h * 0.28, w * 0.23, h * 0.14, w * 0.50, h * 0.14)
+      ..close();
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ReelExactChatBubblePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _ReelExactForwardSharePainter extends CustomPainter {
+  final Color color;
+  _ReelExactForwardSharePainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final arrow = Path()
+      ..moveTo(w * 0.14, h * 0.78)
+      ..quadraticBezierTo(w * 0.24, h * 0.44, w * 0.58, h * 0.44)
+      ..lineTo(w * 0.58, h * 0.24)
+      ..lineTo(w * 0.88, h * 0.50)
+      ..lineTo(w * 0.58, h * 0.76)
+      ..lineTo(w * 0.58, h * 0.57)
+      ..quadraticBezierTo(w * 0.32, h * 0.57, w * 0.14, h * 0.78)
+      ..close();
+
+    canvas.drawPath(arrow, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ReelExactForwardSharePainter oldDelegate) =>
+      oldDelegate.color != color;
 }

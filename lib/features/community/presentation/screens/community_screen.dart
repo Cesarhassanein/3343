@@ -44,6 +44,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
   int _selectedSubTab = 0; // 0: منشورات, 1: الريلز
   bool _loadingPosts = true;
   List<PostModel> _posts = [];
+  bool _showTopBar = true;
+  double _lastScrollOffset = 0;
 
   @override
   void initState() {
@@ -242,9 +244,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     center: Alignment(0.75, -0.95),
                     radius: 1.15,
                     colors: [
-                      Color(0xFF0E5338),
-                      Color(0xFF071B17),
-                      Color(0xFF070C10),
+                      Color(0xFF0F6B46),
+                      Color(0xFF07241B),
+                      Color(0xFF060A0D),
                     ],
                   ),
                 ),
@@ -253,53 +255,89 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildTopHeader(),
-                      _buildSubTabsRow(),
-                      const SizedBox(height: 10),
-                      // Rounded-rectangle Stories strip
-                      SizedBox(
-                        height: 128,
-                        child: Directionality(
-                          // Start with "+ قصتك" at the physical left, as in
-                          // the supplied reference (not the RTL start edge).
-                          textDirection: TextDirection.ltr,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            itemCount: 1 + allStories.length,
-                            itemBuilder: (_, idx) {
-                              if (idx == 0) return _buildYourStoryCard(user);
-                              final story = allStories[idx - 1];
-                              return _buildStoryCard(story, () => _openStoryViewer(allStories, idx - 1));
-                            },
+                      ClipRect(
+                        child: AnimatedAlign(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          heightFactor: _showTopBar ? 1.0 : 0.0,
+                          child: AnimatedOpacity(
+                            duration: const Duration(milliseconds: 180),
+                            opacity: _showTopBar ? 1.0 : 0.0,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildTopHeader(),
+                                _buildSubTabsRow(),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      // Full-bleed rounded Post Card extending behind the frosted bottom bar
+                      // Stories strip + Proportional Post Cards scrolling together
                       Expanded(
-                        child: _loadingPosts
+                        child: NotificationListener<ScrollUpdateNotification>(
+                          onNotification: (notification) {
+                            if (notification.metrics.axis == Axis.vertical) {
+                              final offset = notification.metrics.pixels;
+                              final delta = offset - _lastScrollOffset;
+                              if (offset <= 8) {
+                                if (!_showTopBar) setState(() => _showTopBar = true);
+                              } else if (delta > 6 && _showTopBar) {
+                                setState(() => _showTopBar = false);
+                              } else if (delta < -6 && !_showTopBar) {
+                                setState(() => _showTopBar = true);
+                              }
+                              _lastScrollOffset = offset;
+                            }
+                            return false;
+                          },
+                          child: _loadingPosts
                             ? const Center(child: CircularProgressIndicator(color: _brightGreen))
                             : _posts.isEmpty
                                 ? RefreshIndicator(
                                     onRefresh: _loadHomeData,
                                     color: _brightGreen,
                                     child: ListView(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      padding: const EdgeInsets.fromLTRB(0, 6, 0, 110),
                                       children: [
-                                        _buildEmptyFeedCard(),
+                                        _buildStoriesStrip(user, allStories),
+                                        const SizedBox(height: 8),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                                          child: _buildEmptyFeedCard(),
+                                        ),
                                       ],
                                     ),
                                   )
                                 : RefreshIndicator(
                                     onRefresh: _loadHomeData,
                                     color: _brightGreen,
-                                    child: PageView.builder(
-                                      scrollDirection: Axis.vertical,
-                                      itemCount: _posts.length,
-                                      itemBuilder: (_, i) => _buildFullBleedPostCard(_posts[i]),
+                                    child: LayoutBuilder(
+                                      builder: (context, constraints) {
+                                        final screenH = MediaQuery.of(context).size.height;
+                                        final cardHeight = (screenH * 0.47).clamp(350.0, 420.0);
+                                        return ListView.builder(
+                                          padding: const EdgeInsets.fromLTRB(0, 6, 0, 110),
+                                          itemCount: 1 + _posts.length,
+                                          itemBuilder: (_, i) {
+                                            if (i == 0) {
+                                              return Padding(
+                                                padding: const EdgeInsets.only(bottom: 8),
+                                                child: _buildStoriesStrip(user, allStories),
+                                              );
+                                            }
+                                            return Padding(
+                                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                                              child: _buildFullBleedPostCard(_posts[i - 1], cardHeight: cardHeight),
+                                            );
+                                          },
+                                        );
+                                      },
                                     ),
                                   ),
+                        ),
                       ),
                     ],
                   ),
@@ -311,7 +349,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Widget _buildTopHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Row(
         children: [
           _buildCircleBtn(Icons.add_rounded, _openCreate),
@@ -323,7 +361,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
             );
           }),
           const Spacer(),
-          _buildCircleBtn(Icons.drag_handle_rounded, _openHomeMenu),
+          _buildCircleBtn(Icons.drag_handle_rounded, _openHomeMenu, isMenu: true),
         ],
       ),
     );
@@ -331,30 +369,61 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Widget _buildSubTabsRow() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
       child: Row(
         children: [
           _buildSubTextTab(0, 'منشورات'),
-          const SizedBox(width: 18),
+          const SizedBox(width: 16),
           _buildSubTextTab(1, 'الريلز'),
         ],
       ),
     );
   }
 
-  Widget _buildCircleBtn(IconData icon, VoidCallback onTap) {
+  Widget _buildCircleBtn(IconData icon, VoidCallback onTap, {bool isMenu = false}) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: 0.08),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 1),
+      borderRadius: BorderRadius.circular(21),
+      child: ClipOval(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withValues(alpha: 0.10),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.20), width: 0.75),
+            ),
+            child: isMenu
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 16,
+                          height: 1.8,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Container(
+                          width: 11,
+                          height: 1.8,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Icon(icon, color: Colors.white, size: 21),
+          ),
         ),
-        child: Icon(icon, color: Colors.white, size: 27),
       ),
     );
   }
@@ -367,8 +436,29 @@ class _CommunityScreenState extends State<CommunityScreen> {
         label,
         style: TextStyle(
           color: selected ? _brightGreen : Colors.white54,
-          fontSize: 19,
+          fontSize: 16.5,
           fontWeight: selected ? FontWeight.bold : FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStoriesStrip(UserModel user, List<StoryModel> allStories) {
+    return SizedBox(
+      height: 92,
+      child: Directionality(
+        // Start with "+ قصتك" at the physical left, as in
+        // the supplied reference (not the RTL start edge).
+        textDirection: TextDirection.ltr,
+        child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          itemCount: 1 + allStories.length,
+          itemBuilder: (_, idx) {
+            if (idx == 0) return _buildYourStoryCard(user);
+            final story = allStories[idx - 1];
+            return _buildStoryCard(story, () => _openStoryViewer(allStories, idx - 1));
+          },
         ),
       ),
     );
@@ -378,48 +468,51 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return GestureDetector(
       onTap: _openQuickStoryComposer,
       child: Container(
-        width: 102,
-        height: 124,
-        margin: const EdgeInsets.only(left: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          color: const Color(0xFF12232B),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.20), width: 1),
-          image: (user.avatarUrl != null && user.avatarUrl!.isNotEmpty)
-              ? DecorationImage(image: NetworkImage(user.avatarUrl!), fit: BoxFit.cover)
-              : null,
-        ),
-        child: Stack(
-          alignment: Alignment.center,
+        width: 68,
+        margin: const EdgeInsets.only(right: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.12),
-                    Colors.black.withValues(alpha: 0.68),
-                  ],
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 60,
+                  height: 60,
+                  padding: const EdgeInsets.all(2.2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: _brightGreen, width: 1.8),
+                  ),
+                  child: WadiqAvatar(
+                    fallbackInitial: user.fullName.isNotEmpty ? user.fullName[0] : 'و',
+                    avatarUrl: user.avatarUrl,
+                    radius: 26,
+                  ),
                 ),
-              ),
+                Positioned(
+                  bottom: -1,
+                  right: -1,
+                  child: Container(
+                    width: 21,
+                    height: 21,
+                    decoration: BoxDecoration(
+                      color: _brightGreen,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFF070C10), width: 1.8),
+                    ),
+                    child: const Icon(Icons.add_rounded, color: Colors.white, size: 14),
+                  ),
+                ),
+              ],
             ),
-            Container(
-              width: 36,
-              height: 36,
-              decoration: const BoxDecoration(
-                color: _brightGreen,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.add_rounded, color: Colors.white, size: 24),
-            ),
-            const Positioned(
-              bottom: 8,
-              child: Text(
-                '+ قصتك',
-                style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold),
-              ),
+            const SizedBox(height: 6),
+            const Text(
+              '+ قصتك',
+              textDirection: TextDirection.rtl,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
             ),
           ],
         ),
@@ -428,42 +521,52 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Widget _buildStoryCard(StoryModel story, VoidCallback onTap) {
+    final label = story.authorUsername.isNotEmpty
+        ? story.authorUsername
+        : (story.authorName.isNotEmpty ? story.authorName : 'قصة');
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 102,
-        height: 124,
-        margin: const EdgeInsets.only(left: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          color: const Color(0xFF12232B),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1),
-          image: (story.mediaUrl != null && story.mediaUrl!.isNotEmpty)
-              ? DecorationImage(image: NetworkImage(story.mediaUrl!), fit: BoxFit.cover)
-              : null,
-        ),
-        child: Stack(
+        width: 68,
+        margin: const EdgeInsets.only(right: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (story.mediaUrl == null || story.mediaUrl!.isEmpty)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Text(
-                    story.text,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 11),
-                  ),
-                ),
+            Container(
+              width: 60,
+              height: 60,
+              padding: const EdgeInsets.all(2.2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: _brightGreen, width: 1.8),
               ),
-            Positioned(
-              top: 6,
-              right: 6,
-              child: WadiqAvatar(
-                fallbackInitial: story.authorName.isNotEmpty ? story.authorName[0] : 'و',
-                avatarUrl: story.authorAvatar,
-                radius: 12,
+              child: ClipOval(
+                child: (story.mediaUrl != null && story.mediaUrl!.isNotEmpty)
+                    ? Image.network(
+                        story.mediaUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => WadiqAvatar(
+                          fallbackInitial: story.authorName.isNotEmpty ? story.authorName[0] : 'و',
+                          avatarUrl: story.authorAvatar,
+                          radius: 26,
+                        ),
+                      )
+                    : WadiqAvatar(
+                        fallbackInitial: story.authorName.isNotEmpty ? story.authorName[0] : 'و',
+                        avatarUrl: story.authorAvatar,
+                        radius: 26,
+                      ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.88),
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
@@ -502,13 +605,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  Widget _buildFullBleedPostCard(PostModel post) {
+  Widget _buildFullBleedPostCard(PostModel post, {required double cardHeight}) {
     final bool hasMedia = post.mediaUrls.isNotEmpty;
     final bool isFollowed = PostService.instance.isUserFollowed(post.authorUsername);
     final bool isSelf = post.authorUsername.toLowerCase() == AuthService.instance.currentUser.username.toLowerCase();
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+    return SizedBox(
+      height: cardHeight,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
         child: GestureDetector(
@@ -521,9 +624,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // 1. Background image or gradient with post text
+              // 1. Background image(s) (full uncropped fit over blurred backdrop) or gradient
               if (hasMedia)
-                _buildCardMedia(post.mediaUrls.first)
+                post.mediaUrls.length == 1
+                    ? _buildCardMedia(post.mediaUrls.first)
+                    : PageView.builder(
+                        itemCount: post.mediaUrls.length,
+                        itemBuilder: (_, idx) => _buildCardMedia(post.mediaUrls[idx]),
+                      )
               else
                 Container(
                   decoration: const BoxDecoration(
@@ -535,17 +643,18 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   ),
                 ),
 
-              // Bottom scrim for legibility behind bottom text & nav bar
+              // Subtle top & bottom scrim for legibility
               Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.55, 1.0],
+                    stops: const [0.0, 0.35, 0.72, 1.0],
                     colors: [
-                      Colors.black.withValues(alpha: 0.08),
+                      Colors.black.withValues(alpha: 0.24),
                       Colors.transparent,
-                      Colors.black.withValues(alpha: 0.28),
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.24),
                     ],
                   ),
                 ),
@@ -555,15 +664,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
               if (!hasMedia)
                 Center(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(76, 60, 22, 130),
+                    padding: const EdgeInsets.fromLTRB(72, 68, 22, 68),
                     child: Text(
                       post.content,
                       textAlign: TextAlign.center,
-                      maxLines: 7,
+                      maxLines: 6,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 19,
+                        fontSize: 18,
                         fontWeight: FontWeight.w600,
                         height: 1.5,
                       ),
@@ -571,91 +680,148 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   ),
                 ),
 
-              // 2. Top-left author avatar, matching the feed reference.
+              // 2. Top-left author avatar + @username + date (matching reference)
               Positioned(
                 top: 14,
                 left: 14,
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => UserProfileScreen(
-                          name: post.authorName,
-                          role: post.authorRole,
-                          handle: '@${post.authorUsername}',
-                          avatarChar: post.authorName.isNotEmpty ? post.authorName[0] : 'و',
-                          avatarUrl: post.authorAvatar,
+                right: 74,
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => UserProfileScreen(
+                            name: post.authorName,
+                            role: post.authorRole,
+                            handle: '@${post.authorUsername}',
+                            avatarChar: post.authorName.isNotEmpty ? post.authorName[0] : 'و',
+                            avatarUrl: post.authorAvatar,
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.4),
-                    ),
-                    child: WadiqAvatar(
-                      fallbackInitial: post.authorName.isNotEmpty ? post.authorName[0] : 'و',
-                      avatarUrl: post.authorAvatar,
-                      radius: 18,
+                      );
+                    },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(1.5),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.3),
+                          ),
+                          child: WadiqAvatar(
+                            fallbackInitial: post.authorName.isNotEmpty ? post.authorName[0] : 'و',
+                            avatarUrl: post.authorAvatar,
+                            radius: 17,
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '@${post.authorUsername}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                _formatPostDate(post.createdAt),
+                                textDirection: TextDirection.rtl,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.80),
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
 
-              // 3. Right vertical column of independent floating glass interaction buttons (no capsule/cylinder).
+              // 3. Right vertical ultra-transparent frosted glass action bar, vertically centered
               Positioned(
-                right: 12,
-                bottom: 94,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildFloatingGlassAction(
-                      icon: Icons.favorite_rounded,
-                      color: post.isLiked ? _brightGreen : Colors.white.withValues(alpha: 0.92),
-                      count: '${post.likesCount}',
-                      isActive: post.isLiked,
-                      onTap: () => setState(() => PostService.instance.toggleLike(post)),
+                right: 0,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                        decoration: BoxDecoration(
+                          borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+                          color: Colors.white.withValues(alpha: 0.05),
+                          border: Border(
+                            top: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
+                            left: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
+                            bottom: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildFloatingGlassAction(
+                              icon: post.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                              color: post.isLiked ? _brightGreen : Colors.white.withValues(alpha: 0.94),
+                              isActive: post.isLiked,
+                              onTap: () => setState(() => PostService.instance.toggleLike(post)),
+                            ),
+                            const SizedBox(height: 12),
+                            _buildFloatingGlassAction(
+                              icon: post.isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                              color: post.isBookmarked ? _brightGreen : Colors.white.withValues(alpha: 0.94),
+                              isActive: post.isBookmarked,
+                              onTap: () => setState(() => PostService.instance.toggleBookmark(post)),
+                            ),
+                            const SizedBox(height: 12),
+                            _buildFloatingGlassAction(
+                              customPainter: _ExactChatBubblePainter(
+                                color: Colors.white.withValues(alpha: 0.94),
+                              ),
+                              color: Colors.white.withValues(alpha: 0.94),
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
+                                ).then((_) => setState(() {}));
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            _buildFloatingGlassAction(
+                              customPainter: _ExactForwardSharePainter(
+                                color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.94),
+                              ),
+                              color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.94),
+                              isActive: post.isReposted,
+                              onTap: () => setState(() => PostService.instance.toggleRepost(post)),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    _buildFloatingGlassAction(
-                      icon: post.isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                      color: post.isBookmarked ? _brightGreen : Colors.white.withValues(alpha: 0.92),
-                      count: 'حفظ',
-                      isActive: post.isBookmarked,
-                      onTap: () => setState(() => PostService.instance.toggleBookmark(post)),
-                    ),
-                    const SizedBox(height: 12),
-                    _buildFloatingGlassAction(
-                      icon: Icons.mode_comment_outlined,
-                      color: Colors.white.withValues(alpha: 0.92),
-                      count: '${post.commentsCount}',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
-                        ).then((_) => setState(() {}));
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    _buildFloatingGlassAction(
-                      icon: Icons.redo_rounded,
-                      color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.92),
-                      count: post.repostsCount > 0 ? '${post.repostsCount}' : '',
-                      isActive: post.isReposted,
-                      onTap: () => setState(() => PostService.instance.toggleRepost(post)),
-                    ),
-                  ],
+                  ),
                 ),
               ),
 
-              // 4. Bottom-left @username, date, and "+ متابعة" pill above bottom nav.
+              // 4. Bottom-left "+ متابعة" frosted pill (and optional 1-line media caption)
               Positioned(
-                left: 16,
-                right: 74,
-                bottom: 92,
+                left: 14,
+                right: 72,
+                bottom: 16,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -663,53 +829,46 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     if (hasMedia && post.content.trim().isNotEmpty) ...[
                       Text(
                         post.content,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500),
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                       const SizedBox(height: 8),
                     ],
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '@${post.authorUsername}',
-                              style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.bold),
-                            ),
-                            Text(
-                              _formatPostDate(post.createdAt),
-                              style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 11.5),
-                            ),
-                          ],
-                        ),
-                        if (!isSelf) ...[
-                          const SizedBox(width: 12),
-                          GestureDetector(
-                            onTap: () => setState(() => PostService.instance.toggleFollowUser(post.authorUsername)),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: isFollowed
-                                    ? _brightGreen.withValues(alpha: 0.25)
-                                    : Colors.white.withValues(alpha: 0.22),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: isFollowed ? _brightGreen : Colors.white.withValues(alpha: 0.48),
-                                  width: 1,
+                    if (!isSelf)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: GestureDetector(
+                          onTap: () => setState(() => PostService.instance.toggleFollowUser(post.authorUsername)),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: isFollowed
+                                      ? _brightGreen.withValues(alpha: 0.28)
+                                      : Colors.white.withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: isFollowed ? _brightGreen : Colors.white.withValues(alpha: 0.45),
+                                    width: 1,
+                                  ),
                                 ),
-                              ),
-                              child: Text(
-                                isFollowed ? 'متابَع ✓' : '+ متابعة',
-                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                child: Text(
+                                  isFollowed ? 'متابَع ✓' : 'متابعة +',
+                                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
                               ),
                             ),
                           ),
-                        ],
-                      ],
-                    ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -721,52 +880,35 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Widget _buildFloatingGlassAction({
-    required IconData icon,
+    IconData? icon,
+    CustomPainter? customPainter,
     required Color color,
-    required String count,
     required VoidCallback onTap,
     bool isActive = false,
   }) {
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipOval(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isActive
-                      ? _brightGreen.withValues(alpha: 0.20)
-                      : Colors.white.withValues(alpha: 0.12),
-                  border: Border.all(
-                    color: isActive
-                        ? _brightGreen.withValues(alpha: 0.45)
-                        : Colors.white.withValues(alpha: 0.20),
-                    width: 0.75,
-                  ),
-                ),
-                child: Icon(icon, color: color, size: 21),
-              ),
-            ),
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isActive
+              ? _brightGreen.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.06),
+          border: Border.all(
+            color: isActive
+                ? _brightGreen.withValues(alpha: 0.34)
+                : Colors.white.withValues(alpha: 0.18),
+            width: 0.6,
           ),
-          if (count.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              count,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ],
+        ),
+        child: Center(
+          child: customPainter != null
+              ? CustomPaint(size: const Size(18, 18), painter: customPainter)
+              : Icon(icon, color: color, size: 18),
+        ),
       ),
     );
   }
@@ -780,20 +922,101 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Widget _buildCardMedia(String url) {
-    if (url.startsWith('data:image')) {
-      try {
-        final comma = url.indexOf(',');
-        final bytes = base64Decode(comma != -1 ? url.substring(comma + 1) : url);
-        return Image.memory(bytes, fit: BoxFit.cover);
-      } catch (_) {}
+    Widget buildImg(BoxFit fit) {
+      if (url.startsWith('data:image')) {
+        try {
+          final comma = url.indexOf(',');
+          final bytes = base64Decode(comma != -1 ? url.substring(comma + 1) : url);
+          return Image.memory(bytes, fit: fit);
+        } catch (_) {}
+      }
+      final displayUrl = url.startsWith('/api/') || !url.startsWith('http')
+          ? WadiqApiService.instance.getMediaUrl(url)
+          : url;
+      return Image.network(
+        displayUrl,
+        fit: fit,
+        errorBuilder: (_, __, ___) => Container(color: const Color(0xFF0E2A3A)),
+      );
     }
-    final displayUrl = url.startsWith('/api/') || !url.startsWith('http')
-        ? WadiqApiService.instance.getMediaUrl(url)
-        : url;
-    return Image.network(
-      displayUrl,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => Container(color: const Color(0xFF0E2A3A)),
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        buildImg(BoxFit.cover),
+        BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Container(color: Colors.black.withValues(alpha: 0.22)),
+        ),
+        Center(child: buildImg(BoxFit.contain)),
+      ],
     );
   }
+}
+
+class _ExactChatBubblePainter extends CustomPainter {
+  final Color color;
+  _ExactChatBubblePainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final path = Path()
+      ..moveTo(w * 0.50, h * 0.14)
+      ..cubicTo(w * 0.77, h * 0.14, w * 0.89, h * 0.28, w * 0.89, h * 0.49)
+      ..cubicTo(w * 0.89, h * 0.70, w * 0.77, h * 0.83, w * 0.50, h * 0.83)
+      ..lineTo(w * 0.34, h * 0.83)
+      ..lineTo(w * 0.15, h * 0.90)
+      ..lineTo(w * 0.21, h * 0.73)
+      ..cubicTo(w * 0.13, h * 0.67, w * 0.11, h * 0.58, w * 0.11, h * 0.49)
+      ..cubicTo(w * 0.11, h * 0.28, w * 0.23, h * 0.14, w * 0.50, h * 0.14)
+      ..close();
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ExactChatBubblePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _ExactForwardSharePainter extends CustomPainter {
+  final Color color;
+  _ExactForwardSharePainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final arrow = Path()
+      ..moveTo(w * 0.14, h * 0.78)
+      ..quadraticBezierTo(w * 0.24, h * 0.44, w * 0.58, h * 0.44)
+      ..lineTo(w * 0.58, h * 0.24)
+      ..lineTo(w * 0.88, h * 0.50)
+      ..lineTo(w * 0.58, h * 0.76)
+      ..lineTo(w * 0.58, h * 0.57)
+      ..quadraticBezierTo(w * 0.32, h * 0.57, w * 0.14, h * 0.78)
+      ..close();
+
+    canvas.drawPath(arrow, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ExactForwardSharePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
