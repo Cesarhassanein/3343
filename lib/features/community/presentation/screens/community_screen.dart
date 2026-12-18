@@ -258,16 +258,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
                       const SizedBox(height: 10),
                       // Rounded-rectangle Stories strip
                       SizedBox(
-                        height: 102,
-                        child: ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          itemCount: 1 + allStories.length,
-                          itemBuilder: (_, idx) {
-                            if (idx == 0) return _buildYourStoryCard(user);
-                            final story = allStories[idx - 1];
-                            return _buildStoryCard(story, () => _openStoryViewer(allStories, idx - 1));
-                          },
+                        height: 128,
+                        child: Directionality(
+                          // Start with "+ قصتك" at the physical left, as in
+                          // the supplied reference (not the RTL start edge).
+                          textDirection: TextDirection.ltr,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            itemCount: 1 + allStories.length,
+                            itemBuilder: (_, idx) {
+                              if (idx == 0) return _buildYourStoryCard(user);
+                              final story = allStories[idx - 1];
+                              return _buildStoryCard(story, () => _openStoryViewer(allStories, idx - 1));
+                            },
+                          ),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -306,7 +311,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Widget _buildTopHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
       child: Row(
         children: [
           _buildCircleBtn(Icons.add_rounded, _openCreate),
@@ -326,7 +331,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Widget _buildSubTabsRow() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 5, 16, 5),
       child: Row(
         children: [
           _buildSubTextTab(0, 'منشورات'),
@@ -342,14 +347,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        width: 38,
-        height: 38,
+        width: 52,
+        height: 52,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: Colors.white.withValues(alpha: 0.08),
           border: Border.all(color: Colors.white.withValues(alpha: 0.24), width: 1),
         ),
-        child: Icon(icon, color: Colors.white, size: 20),
+        child: Icon(icon, color: Colors.white, size: 27),
       ),
     );
   }
@@ -362,7 +367,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         label,
         style: TextStyle(
           color: selected ? _brightGreen : Colors.white54,
-          fontSize: 16,
+          fontSize: 19,
           fontWeight: selected ? FontWeight.bold : FontWeight.w600,
         ),
       ),
@@ -373,11 +378,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return GestureDetector(
       onTap: _openQuickStoryComposer,
       child: Container(
-        width: 82,
-        height: 100,
+        width: 102,
+        height: 124,
         margin: const EdgeInsets.only(left: 10),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(22),
           color: const Color(0xFF12232B),
           border: Border.all(color: Colors.white.withValues(alpha: 0.20), width: 1),
           image: (user.avatarUrl != null && user.avatarUrl!.isNotEmpty)
@@ -389,7 +394,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           children: [
             Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(22),
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -401,19 +406,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
               ),
             ),
             Container(
-              width: 30,
-              height: 30,
+              width: 36,
+              height: 36,
               decoration: const BoxDecoration(
                 color: _brightGreen,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 24),
             ),
             const Positioned(
               bottom: 8,
               child: Text(
                 '+ قصتك',
-                style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.bold),
+                style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -426,11 +431,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 82,
-        height: 100,
+        width: 102,
+        height: 124,
         margin: const EdgeInsets.only(left: 10),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(22),
           color: const Color(0xFF12232B),
           border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 1),
           image: (story.mediaUrl != null && story.mediaUrl!.isNotEmpty)
@@ -503,7 +508,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final bool isSelf = post.authorUsername.toLowerCase() == AuthService.instance.currentUser.username.toLowerCase();
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
         child: GestureDetector(
@@ -538,9 +543,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     end: Alignment.bottomCenter,
                     stops: const [0.0, 0.55, 1.0],
                     colors: [
-                      Colors.black.withValues(alpha: 0.10),
+                      Colors.black.withValues(alpha: 0.08),
                       Colors.transparent,
-                      Colors.black.withValues(alpha: 0.55),
+                      Colors.black.withValues(alpha: 0.28),
                     ],
                   ),
                 ),
@@ -566,10 +571,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   ),
                 ),
 
-              // 2. Top-right Author Avatar
+              // 2. Top-left author avatar, matching the feed reference.
               Positioned(
                 top: 14,
-                right: 14,
+                left: 14,
                 child: GestureDetector(
                   onTap: () {
                     Navigator.push(
@@ -600,9 +605,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 ),
               ),
 
-              // 3. Left Floating Frosted Glass Action Pill (Heart [Green], Bookmark, Comment, Share)
+              // 3. Right floating frosted action dock.
               Positioned(
-                left: 10,
+                right: 0,
                 bottom: 96,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(30),
@@ -658,10 +663,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 ),
               ),
 
-              // 4. Bottom-right @username, date, and "+ متابعة" pill above bottom nav
+              // 4. Bottom-left @username, date, and "+ متابعة" pill above bottom nav.
               Positioned(
-                right: 16,
-                left: 74,
+                left: 16,
+                right: 74,
                 bottom: 92,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
