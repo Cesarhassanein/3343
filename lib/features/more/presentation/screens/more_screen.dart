@@ -598,17 +598,7 @@ class _MoreScreenState extends State<MoreScreen> {
       child: Scaffold(
         backgroundColor: WadiqColors.obsidianBlack,
         body: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF0A141E),
-                Color(0xFF0D1B2A),
-                Color(0xFF0D0D0D),
-              ],
-            ),
-          ),
+          color: WadiqColors.obsidianBlack,
           child: SafeArea(
             child: RefreshIndicator(
               onRefresh: _loadData,
@@ -682,14 +672,14 @@ class _MoreScreenState extends State<MoreScreen> {
                                   clipBehavior: Clip.none,
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.all(3),
+                                      padding: const EdgeInsets.all(2),
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
                                         border: Border.all(
                                           color: activeStories.isNotEmpty
                                               ? WadiqColors.primaryAmber
-                                              : Colors.white.withValues(alpha: 0.7),
-                                          width: 2.2,
+                                              : Colors.white.withValues(alpha: 0.85),
+                                          width: 1.8,
                                         ),
                                       ),
                                       child: WadiqAvatar(
@@ -709,7 +699,7 @@ class _MoreScreenState extends State<MoreScreen> {
                                           decoration: BoxDecoration(
                                             color: WadiqColors.primaryAmber,
                                             shape: BoxShape.circle,
-                                            border: Border.all(color: WadiqColors.obsidianBlack, width: 2),
+                                            border: Border.all(color: WadiqColors.obsidianBlack, width: 1.8),
                                           ),
                                           child: const Icon(Icons.add_rounded, size: 15, color: Colors.black),
                                         ),
@@ -852,13 +842,13 @@ class _MoreScreenState extends State<MoreScreen> {
                                             padding: const EdgeInsets.all(2),
                                             decoration: BoxDecoration(
                                               shape: BoxShape.circle,
-                                              border: Border.all(color: WadiqColors.primaryAmber, width: 1.8),
+                                              border: Border.all(color: Colors.white.withValues(alpha: 0.75), width: 1.4),
                                             ),
                                             child: ClipOval(
                                               child: h.mediaUrl != null && h.mediaUrl!.isNotEmpty
                                                   ? Image.network(h.mediaUrl!, fit: BoxFit.cover)
                                                   : Container(
-                                                      color: WadiqColors.cardSurface,
+                                                      color: Colors.white.withValues(alpha: 0.08),
                                                       alignment: Alignment.center,
                                                       child: Text(
                                                         h.text.isNotEmpty ? h.text[0] : '★',
@@ -883,6 +873,30 @@ class _MoreScreenState extends State<MoreScreen> {
                                     ),
                                   );
                                 }),
+                                ...List.generate(
+                                  (3 - highlights.length).clamp(0, 3),
+                                  (_) => Padding(
+                                    padding: const EdgeInsets.only(right: 14),
+                                    child: GestureDetector(
+                                      onTap: () => _openStoryComposer(isHighlight: true),
+                                      child: Column(
+                                        children: [
+                                          Container(
+                                            width: 58,
+                                            height: 58,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1.1),
+                                              color: Colors.transparent,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          const SizedBox(height: 14),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -902,10 +916,10 @@ class _MoreScreenState extends State<MoreScreen> {
                       ),
                       child: Row(
                         children: [
-                          _buildContentTabIcon(0, Icons.grid_view_rounded),
-                          _buildContentTabIcon(1, Icons.video_library_outlined),
+                          _buildContentTabIcon(0, Icons.grid_view_outlined),
+                          _buildContentTabIcon(1, Icons.movie_creation_outlined),
                           _buildContentTabIcon(2, Icons.repeat_rounded),
-                          _buildContentTabIcon(3, Icons.bookmark_border_rounded),
+                          _buildContentTabIcon(3, Icons.person_pin_outlined),
                         ],
                       ),
                     ),
@@ -966,8 +980,8 @@ class _MoreScreenState extends State<MoreScreen> {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: selected ? WadiqColors.primaryAmber : Colors.transparent,
-                width: 2.2,
+                color: selected ? Colors.white : Colors.transparent,
+                width: 2.0,
               ),
             ),
           ),
