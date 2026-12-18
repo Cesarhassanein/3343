@@ -48,7 +48,6 @@ class WadiqBottomNavBar extends StatelessWidget {
               activeIndex: activeIdx,
               itemCount: 4,
             );
-            final clipPath = clipper.getClip(Size(w, h));
 
             return Stack(
               children: [
@@ -87,8 +86,8 @@ class WadiqBottomNavBar extends StatelessWidget {
                       activeIndex: activeIdx,
                       itemCount: 4,
                       color: dark
-                          ? Colors.white.withValues(alpha: 0.42)
-                          : const Color(0xFF628E7A).withValues(alpha: 0.42),
+                          ? Colors.white.withValues(alpha: 0.28)
+                          : const Color(0xFF628E7A).withValues(alpha: 0.30),
                     ),
                   ),
                 ),

@@ -605,61 +605,49 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 ),
               ),
 
-              // 3. Right floating frosted action dock.
+              // 3. Right vertical column of independent floating glass interaction buttons (no capsule/cylinder).
               Positioned(
-                right: 0,
-                bottom: 96,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(30),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: Container(
-                      width: 52,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(30),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _buildActionButton(
-                            icon: post.isLiked ? Icons.favorite_rounded : Icons.favorite_rounded,
-                            color: post.isLiked ? _brightGreen : _brightGreen.withValues(alpha: 0.85),
-                            count: '${post.likesCount}',
-                            onTap: () => setState(() => PostService.instance.toggleLike(post)),
-                          ),
-                          const SizedBox(height: 14),
-                          _buildActionButton(
-                            icon: post.isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                            color: post.isBookmarked ? _brightGreen : Colors.white,
-                            count: 'حفظ',
-                            onTap: () => setState(() => PostService.instance.toggleBookmark(post)),
-                          ),
-                          const SizedBox(height: 14),
-                          _buildActionButton(
-                            icon: Icons.mode_comment_outlined,
-                            color: Colors.white,
-                            count: '${post.commentsCount}',
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
-                              ).then((_) => setState(() {}));
-                            },
-                          ),
-                          const SizedBox(height: 14),
-                          _buildActionButton(
-                            icon: Icons.redo_rounded,
-                            color: Colors.white,
-                            count: '',
-                            onTap: () => setState(() => PostService.instance.toggleRepost(post)),
-                          ),
-                        ],
-                      ),
+                right: 12,
+                bottom: 94,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildFloatingGlassAction(
+                      icon: Icons.favorite_rounded,
+                      color: post.isLiked ? _brightGreen : Colors.white.withValues(alpha: 0.92),
+                      count: '${post.likesCount}',
+                      isActive: post.isLiked,
+                      onTap: () => setState(() => PostService.instance.toggleLike(post)),
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    _buildFloatingGlassAction(
+                      icon: post.isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                      color: post.isBookmarked ? _brightGreen : Colors.white.withValues(alpha: 0.92),
+                      count: 'حفظ',
+                      isActive: post.isBookmarked,
+                      onTap: () => setState(() => PostService.instance.toggleBookmark(post)),
+                    ),
+                    const SizedBox(height: 12),
+                    _buildFloatingGlassAction(
+                      icon: Icons.mode_comment_outlined,
+                      color: Colors.white.withValues(alpha: 0.92),
+                      count: '${post.commentsCount}',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
+                        ).then((_) => setState(() {}));
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _buildFloatingGlassAction(
+                      icon: Icons.redo_rounded,
+                      color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.92),
+                      count: post.repostsCount > 0 ? '${post.repostsCount}' : '',
+                      isActive: post.isReposted,
+                      onTap: () => setState(() => PostService.instance.toggleRepost(post)),
+                    ),
+                  ],
                 ),
               ),
 
@@ -732,23 +720,50 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  Widget _buildActionButton({
+  Widget _buildFloatingGlassAction({
     required IconData icon,
     required Color color,
     required String count,
     required VoidCallback onTap,
+    bool isActive = false,
   }) {
     return GestureDetector(
       onTap: onTap,
+      behavior: HitTestBehavior.opaque,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: color, size: 22),
+          ClipOval(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isActive
+                      ? _brightGreen.withValues(alpha: 0.20)
+                      : Colors.white.withValues(alpha: 0.12),
+                  border: Border.all(
+                    color: isActive
+                        ? _brightGreen.withValues(alpha: 0.45)
+                        : Colors.white.withValues(alpha: 0.20),
+                    width: 0.75,
+                  ),
+                ),
+                child: Icon(icon, color: color, size: 21),
+              ),
+            ),
+          ),
           if (count.isNotEmpty) ...[
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             Text(
               count,
-              style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ],
