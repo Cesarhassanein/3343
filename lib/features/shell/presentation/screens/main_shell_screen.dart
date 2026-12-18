@@ -3,6 +3,7 @@ import '../widgets/wadiq_bottom_nav_bar.dart';
 import '../widgets/create_modal_sheet.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
 import '../../../community/presentation/screens/community_screen.dart';
+import '../../../search/presentation/screens/search_screen.dart';
 import '../../../chat/presentation/screens/chat_list_screen.dart';
 import '../../../more/presentation/screens/more_screen.dart';
 import '../../../creation/presentation/screens/facebook_post_composer_screen.dart';
@@ -40,7 +41,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   void initState() {
     super.initState();
     final tabParam = int.tryParse(Uri.base.queryParameters['tab'] ?? '');
-    _currentTabIndex = (tabParam ?? widget.initialTabIndex).clamp(0, 2);
+    _currentTabIndex = (tabParam ?? widget.initialTabIndex).clamp(0, 3);
   }
 
   void _onTabSelected(int index) {
@@ -102,6 +103,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
               }
             },
           ),
+          const SearchScreen(),
           ChatListScreen(initialDarkMode: widget.initialDarkMode),
           const MoreScreen(),
         ],

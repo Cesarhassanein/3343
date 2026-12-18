@@ -1785,19 +1785,10 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                   ),
                 ),
 
-                // Right Glass Actions (Search + Camera)
+                // Right Glass Action (Camera only; Search moved to bottom nav)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _buildGlassCircleButton(
-                      icon: Icons.search_rounded,
-                      iconSize: 18,
-                      size: 36,
-                      fillColor: Colors.black.withValues(alpha: 0.20),
-                      borderColor: Colors.white.withValues(alpha: 0.25),
-                      onTap: _toggleSearch,
-                    ),
-                    const SizedBox(width: 6),
                     _buildGlassCircleButton(
                       icon: Icons.camera_alt_outlined,
                       iconSize: 18,

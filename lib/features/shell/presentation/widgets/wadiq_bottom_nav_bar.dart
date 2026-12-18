@@ -1,8 +1,5 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import '../../../../core/theme/wadiq_typography.dart';
-import '../../../../core/services/auth_service.dart';
-import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
 
 class WadiqBottomNavBar extends StatelessWidget {
@@ -32,11 +29,11 @@ class WadiqBottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = _resolveDarkMode();
     final capsuleBg = dark
-        ? const Color(0xFF0E1D2C).withValues(alpha: 0.28)
-        : Colors.white.withValues(alpha: 0.42);
+        ? const Color(0xFF1A2836).withValues(alpha: 0.34)
+        : Colors.white.withValues(alpha: 0.45);
     final borderColor = dark
-        ? const Color(0xFF8FB3A4).withValues(alpha: 0.36)
-        : const Color(0xFF628E7A).withValues(alpha: 0.38);
+        ? Colors.white.withValues(alpha: 0.22)
+        : const Color(0xFF628E7A).withValues(alpha: 0.35);
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Directionality(
@@ -44,55 +41,62 @@ class WadiqBottomNavBar extends StatelessWidget {
       child: Container(
         color: Colors.transparent,
         padding: EdgeInsets.fromLTRB(
-          18,
+          16,
           4,
-          18,
+          16,
           bottomInset > 0 ? bottomInset + 6 : 12,
         ),
         child: Container(
-          height: 64,
+          height: 62,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(34),
+            borderRadius: BorderRadius.circular(32),
             boxShadow: [
               BoxShadow(
-                color: dark
-                    ? Colors.black.withValues(alpha: 0.24)
-                    : Colors.black.withValues(alpha: 0.08),
+                color: Colors.black.withValues(alpha: 0.22),
                 blurRadius: 18,
                 offset: const Offset(0, 6),
               ),
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(34),
+            borderRadius: BorderRadius.circular(32),
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
               child: Container(
                 decoration: BoxDecoration(
                   color: capsuleBg,
-                  borderRadius: BorderRadius.circular(34),
-                  border: Border.all(color: borderColor, width: 1.15),
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(color: borderColor, width: 1.0),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _buildNavItem(
                       index: 0,
-                      icon: Icons.explore_rounded,
-                      outlineIcon: Icons.explore_outlined,
-                      label: "المجتمع",
+                      icon: Icons.home_rounded,
+                      outlineIcon: Icons.home_outlined,
+                      label: "الرئيسية",
                       dark: dark,
                     ),
                     _buildNavItem(
                       index: 1,
+                      icon: Icons.search_rounded,
+                      outlineIcon: Icons.search_rounded,
+                      label: "البحث",
+                      dark: dark,
+                    ),
+                    _buildNavItem(
+                      index: 2,
                       icon: Icons.chat_bubble_rounded,
                       outlineIcon: Icons.chat_bubble_outline_rounded,
                       label: "المراسلات",
                       dark: dark,
                     ),
-                    _buildProfileNavItem(
-                      index: 2,
+                    _buildNavItem(
+                      index: 3,
+                      icon: Icons.person_rounded,
+                      outlineIcon: Icons.person_outline_rounded,
                       label: "البروفايل",
                       dark: dark,
                     ),
@@ -106,185 +110,55 @@ class WadiqBottomNavBar extends StatelessWidget {
     );
   }
 
-  Widget _buildProfileNavItem({
-    required int index,
-    required String label,
-    required bool dark,
-  }) {
-    final bool isSelected = currentIndex == index;
-    final user = AuthService.instance.currentUser;
-    final Color activeColor = dark ? Colors.white : const Color(0xFF111827);
-    final Color inactiveColor = dark ? const Color(0xFFC4D1DC) : const Color(0xFF374151);
-    final String firstChar = user.fullName.isNotEmpty ? user.fullName[0] : 'و';
-
-    return Expanded(
-      child: InkWell(
-        onTap: () => onTabSelected(index),
-        borderRadius: BorderRadius.circular(24),
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(1.8),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isSelected ? activeColor : Colors.white.withValues(alpha: 0.75),
-                      width: isSelected ? 2.0 : 1.4,
-                    ),
-                  ),
-                  child: WadiqAvatar(
-                    fallbackInitial: firstChar,
-                    avatarUrl: user.avatarUrl,
-                    radius: 11,
-                  ),
-                ),
-                Positioned(
-                  bottom: -1,
-                  left: -1,
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF3040),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: dark ? const Color(0xFF0E1D2C) : Colors.white, width: 1.2),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: WadiqTypography.caption.copyWith(
-                fontSize: 10.5,
-                color: isSelected ? activeColor : inactiveColor,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildNavItem({
     required int index,
     required IconData icon,
     required IconData outlineIcon,
     required String label,
     required bool dark,
-    int? badgeCount,
   }) {
     final bool isSelected = currentIndex == index;
     final Color activeColor = dark ? Colors.white : const Color(0xFF111827);
-    final Color inactiveColor = dark ? const Color(0xFFC4D1DC) : const Color(0xFF374151);
-    final Color itemColor = isSelected ? activeColor : inactiveColor;
-    final Color badgeColor = dark ? const Color(0xFF8FB3A4) : const Color(0xFF628E7A);
+    final Color inactiveColor = dark ? Colors.white.withValues(alpha: 0.78) : const Color(0xFF374151);
 
-    return Expanded(
-      child: InkWell(
-        onTap: () => onTabSelected(index),
-        borderRadius: BorderRadius.circular(24),
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  isSelected ? icon : outlineIcon,
-                  size: 23,
-                  color: itemColor,
-                ),
-                if (badgeCount != null && badgeCount > 0)
-                  Positioned(
-                    top: -4,
-                    right: -7,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: badgeColor,
-                        shape: BoxShape.circle,
-                      ),
-                      constraints: const BoxConstraints(
-                        minWidth: 16,
-                        minHeight: 16,
-                      ),
-                      child: Center(
-                        child: Text(
-                          badgeCount.toString(),
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: dark ? const Color(0xFF0D1B2A) : Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: WadiqTypography.caption.copyWith(
-                color: itemColor,
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                fontSize: 11,
-              ),
-            ),
-          ],
+    return GestureDetector(
+      onTap: () => onTabSelected(index),
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: EdgeInsets.symmetric(
+          horizontal: isSelected ? 16 : 14,
+          vertical: 9,
         ),
-      ),
-    );
-  }
-
-  Widget _buildCenterActionButton({required bool dark}) {
-    final Color accentGreen = dark ? const Color(0xFFD6E2EC) : const Color(0xFF628E7A);
-
-    return Expanded(
-      child: Center(
-        child: InkWell(
-          onTap: onCreatePressed,
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (dark ? Colors.white.withValues(alpha: 0.16) : Colors.black.withValues(alpha: 0.08))
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(24),
-          child: dark
-              ? const SizedBox(
-                  width: 38,
-                  height: 38,
-                  child: Icon(
-                    Icons.add_rounded,
-                    color: Color(0xFFD6E2EC),
-                    size: 28,
-                  ),
-                )
-              : Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.45),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: accentGreen.withValues(alpha: 0.65), width: 1.25),
-                  ),
-                  child: Icon(
-                    Icons.add_rounded,
-                    color: accentGreen,
-                    size: 22,
-                  ),
+          border: isSelected
+              ? Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1.0)
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isSelected ? icon : outlineIcon,
+              color: isSelected ? activeColor : inactiveColor,
+              size: 23,
+            ),
+            if (isSelected) ...[
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: activeColor,
+                  fontWeight: FontWeight.bold,
                 ),
+              ),
+            ],
+          ],
         ),
       ),
     );
