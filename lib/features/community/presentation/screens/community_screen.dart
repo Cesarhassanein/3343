@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../feed/presentation/screens/feed_screen.dart';
 import '../../../reels/presentation/screens/reels_screen.dart';
+import '../../../shell/presentation/widgets/create_modal_sheet.dart';
+import '../../../creation/presentation/screens/facebook_post_composer_screen.dart';
+import '../../../creation/presentation/screens/tiktok_camera_screen.dart';
+import '../../../creation/presentation/widgets/creation_permission_sheet.dart';
 
 /// Unified "المجتمع" (Community) screen combining Posts & Reels
 /// with an Instagram-inspired top switcher in Wadiq's visual identity.
@@ -48,39 +52,88 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 ),
               ],
             ),
-            // Instagram-style compact top switcher: 1. منشورات | 2. الريلز
+            // Instagram-style compact top bar: + on right & segment switcher (منشورات | الريلز) in center
             SafeArea(
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: (isReels ? Colors.black : WadiqColors.cardSurface).withValues(alpha: 0.72),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: WadiqColors.primaryAmber.withValues(alpha: 0.45),
-                        width: 1,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6, left: 12, right: 12),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: InkWell(
+                        onTap: () {
+                          CreationPermissionsSheet.showIfNeeded(
+                            context,
+                            onProceed: () {
+                              CreateModalSheet.show(
+                                context,
+                                onStoryTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: true)),
+                                  );
+                                },
+                                onReelTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => const TikTokCameraScreen(isStoryMode: false)),
+                                  );
+                                },
+                                onPostTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => const FacebookPostComposerScreen()),
+                                  );
+                                },
+                              );
+                            },
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: (isReels ? Colors.black : WadiqColors.cardSurface).withValues(alpha: 0.72),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: WadiqColors.primaryAmber.withValues(alpha: 0.55),
+                              width: 1,
+                            ),
+                          ),
+                          child: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
+                        ),
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildSegmentButton(
-                          index: 0,
-                          label: 'منشورات',
-                          icon: Icons.grid_on_rounded,
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: (isReels ? Colors.black : WadiqColors.cardSurface).withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: WadiqColors.primaryAmber.withValues(alpha: 0.45),
+                          width: 1,
                         ),
-                        const SizedBox(width: 4),
-                        _buildSegmentButton(
-                          index: 1,
-                          label: 'الريلز',
-                          icon: Icons.play_circle_outline_rounded,
-                        ),
-                      ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildSegmentButton(
+                            index: 0,
+                            label: 'منشورات',
+                            icon: Icons.grid_on_rounded,
+                          ),
+                          const SizedBox(width: 4),
+                          _buildSegmentButton(
+                            index: 1,
+                            label: 'الريلز',
+                            icon: Icons.play_circle_outline_rounded,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),

@@ -84,7 +84,6 @@ class WadiqBottomNavBar extends StatelessWidget {
                       label: "المجتمع",
                       dark: dark,
                     ),
-                    _buildCenterActionButton(dark: dark),
                     _buildNavItem(
                       index: 1,
                       icon: Icons.chat_bubble_rounded,
