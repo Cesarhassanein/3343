@@ -8,6 +8,7 @@ import '../../../auth/presentation/screens/register_screen.dart';
 import '../widgets/audience_selection_sheet.dart';
 import '../widgets/comments_privacy_sheet.dart';
 import '../widgets/friends_picker_sheet.dart';
+import '../widgets/instagram_image_cropper_screen.dart';
 import 'post_publish_settings_screen.dart';
 
 class FacebookPostComposerScreen extends StatefulWidget {
@@ -81,26 +82,57 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
 
   Future<void> _pickImageFromGallery() async {
     try {
-      final img = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+      final img = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 92);
       if (img != null) {
         final bytes = await img.readAsBytes();
+        if (!mounted) return;
         setState(() {
           _imagesBytes.add(bytes);
+          _isZoomed = true;
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر اختيار الصورة: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _takePhotoWithCamera() async {
     try {
-      final img = await _picker.pickImage(source: ImageSource.camera, imageQuality: 85);
+      final img = await _picker.pickImage(source: ImageSource.camera, imageQuality: 92);
       if (img != null) {
         final bytes = await img.readAsBytes();
+        if (!mounted) return;
         setState(() {
           _imagesBytes.add(bytes);
+          _isZoomed = true;
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر التقاط الصورة: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openCropperForImage(int index) async {
+    if (index < 0 || index >= _imagesBytes.length) return;
+    final res = await Navigator.push<InstagramCropResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InstagramImageCropperScreen(imageBytes: _imagesBytes[index]),
+      ),
+    );
+    if (res != null && mounted) {
+      setState(() {
+        _imagesBytes[index] = res.bytes;
+      });
+    }
   }
 
   void _pickFriendsToTag() {
@@ -730,31 +762,38 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
             ),
           ),
 
-          // Attached Images Preview if any
+          // Attached Images Preview if any (full image via BoxFit.contain + Crop button)
           if (_imagesBytes.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 14),
               child: SizedBox(
-                height: 140,
+                height: 210,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _imagesBytes.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
                   itemBuilder: (context, index) {
                     return Stack(
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.memory(
-                            _imagesBytes[index],
-                            width: 140,
-                            height: 140,
-                            fit: BoxFit.cover,
+                        Container(
+                          width: 210,
+                          height: 210,
+                          decoration: BoxDecoration(
+                            color: _isDarkMode ? const Color(0xFF0D2321) : const Color(0xFFF3F8F5),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: cardBorder, width: 1),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(13),
+                            child: Image.memory(
+                              _imagesBytes[index],
+                              fit: BoxFit.contain,
+                            ),
                           ),
                         ),
                         Positioned(
-                          top: 6,
-                          left: 6,
+                          top: 8,
+                          left: 8,
                           child: GestureDetector(
                             onTap: () {
                               setState(() {
@@ -763,11 +802,36 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
                             },
                             child: Container(
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.65),
+                                color: Colors.black.withValues(alpha: 0.7),
                                 shape: BoxShape.circle,
                               ),
-                              padding: const EdgeInsets.all(4),
+                              padding: const EdgeInsets.all(5),
                               child: const Icon(Icons.close, color: Colors.white, size: 16),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 8,
+                          right: 8,
+                          child: GestureDetector(
+                            onTap: () => _openCropperForImage(index),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF109F6B),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.crop_rounded, color: Colors.white, size: 15),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'قص وتعديل',
+                                    style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

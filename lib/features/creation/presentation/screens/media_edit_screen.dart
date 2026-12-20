@@ -602,7 +602,7 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
                               ),
                               gradient: LinearGradient(
                                 colors: isSel
-                                    ? [WadiqColors.primaryAmber, Colors.deepOrange]
+                                    ? [WadiqColors.primaryAmber, WadiqColors.amberDark]
                                     : [Colors.grey.shade800, Colors.grey.shade900],
                               ),
                             ),

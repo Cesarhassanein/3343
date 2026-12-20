@@ -26,8 +26,8 @@ class WadiqBottomNavBar extends StatelessWidget {
   }
 
   static const _labels = ["الرئيسية", "البحث", "المراسلات", "الملف الشخصي"];
-  static const Color _activeGreen = Color(0xFF73D13D);
-  static const Color _activeCircleBg = Color(0xFF1C3A16);
+  static const Color _activeGreen = Color(0xFF109F6B);
+  static const Color _activeCircleBg = Color(0xFF1D6959);
 
   @override
   Widget build(BuildContext context) {
@@ -131,8 +131,8 @@ class WadiqBottomNavBar extends StatelessWidget {
             borderRadius: BorderRadius.circular(30),
             color: isSelected
                 ? (dark
-                    ? _activeCircleBg.withValues(alpha: 0.92)
-                    : _activeGreen.withValues(alpha: 0.16))
+                    ? _activeCircleBg.withValues(alpha: 0.94)
+                    : _activeGreen.withValues(alpha: 0.20))
                 : Colors.transparent,
           ),
           child: Column(
@@ -142,7 +142,9 @@ class WadiqBottomNavBar extends StatelessWidget {
               _buildExactVectorIcon(
                 index,
                 filled: isSelected,
-                color: isSelected ? _activeGreen : inactiveColor,
+                color: isSelected
+                    ? (dark ? Colors.white : _activeGreen)
+                    : inactiveColor,
                 size: 21,
               ),
               const SizedBox(height: 3),

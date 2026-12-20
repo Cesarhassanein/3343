@@ -190,61 +190,51 @@ class _PostPublishSettingsScreenState extends State<PostPublishSettingsScreen> {
     }
   }
 
-  void _onPublish() {
+  Future<void> _onPublish() async {
+    if (_isPublishing) return;
+    setState(() => _isPublishing = true);
+
     final user = AuthService.instance.currentUser;
     final imagesToUpload = List<Uint8List>.from(widget.imagesBytes);
     final rawContent = widget.content;
     final loc = widget.location;
     final tagged = widget.taggedFriends;
     final shareStory = _shareToStory;
-    final scheduled = _scheduledDateTime;
+    final messenger = ScaffoldMessenger.of(context);
 
-    Navigator.popUntil(context, (route) => route.isFirst);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                scheduled != null
-                    ? "جاري جدولة المنشور في الخلفية... ⏳"
-                    : "جاري نشر المنشور في الخلفية... 📝⏳",
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: _isDarkMode ? const Color(0xFF1E3127) : const Color(0xFF759D80),
-        duration: const Duration(seconds: 4),
-      ),
-    );
-
-    () async {
+    try {
       List<String> mediaUrls = [];
       for (int i = 0; i < imagesToUpload.length; i++) {
         final bytes = imagesToUpload[i];
         if (bytes.length > 25 * 1024 * 1024) {
+          if (mounted) {
+            setState(() => _isPublishing = false);
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text("حجم الصورة يتجاوز الحد المسموح (25 ميجابايت)"),
+                backgroundColor: Color(0xFFB91C1C),
+              ),
+            );
+          }
           return;
         }
-        try {
-          final up = await WadiqApiService.instance.uploadImageBytes(
-            bytes,
-            fileName: 'post_${DateTime.now().millisecondsSinceEpoch}_$i.jpg',
-            ownerUsername: user.username,
-          );
-          if (up != null && up.isNotEmpty) {
-            mediaUrls.add(up);
-          } else {
-            return;
+        final up = await WadiqApiService.instance.uploadImageBytes(
+          bytes,
+          fileName: 'post_${DateTime.now().millisecondsSinceEpoch}_$i.png',
+          ownerUsername: user.username,
+        );
+        if (up != null && up.isNotEmpty) {
+          mediaUrls.add(up);
+        } else {
+          if (mounted) {
+            setState(() => _isPublishing = false);
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text("تعذر رفع الصورة، يرجى المحاولة بصورة أصغر حجماً"),
+                backgroundColor: Color(0xFFB91C1C),
+              ),
+            );
           }
-        } catch (_) {
           return;
         }
       }
@@ -270,7 +260,40 @@ class _PostPublishSettingsScreenState extends State<PostPublishSettingsScreen> {
           );
         } catch (_) {}
       }
-    }();
+
+      if (!mounted) return;
+      if (ok) {
+        Navigator.popUntil(context, (route) => route.isFirst);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              "تم نشر المنشور بنجاح ✓",
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
+            backgroundColor: Color(0xFF109F6B),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      } else {
+        setState(() => _isPublishing = false);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text("تعذر نشر المنشور، حاول مرة أخرى"),
+            backgroundColor: Color(0xFFB91C1C),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isPublishing = false);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text("حدث خطأ أثناء النشر: $e"),
+            backgroundColor: const Color(0xFFB91C1C),
+          ),
+        );
+      }
+    }
   }
 
   @override

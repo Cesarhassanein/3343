@@ -277,6 +277,12 @@ class WadiqApiService {
     if (result != null) {
       return result.url;
     }
+
+    // 3. Offline / unauthenticated local data-URL fallback (up to 5 MB)
+    if (bytes.length <= 5 * 1024 * 1024) {
+      final mime = _mimeFromFileName(fileName);
+      return 'data:$mime;base64,${base64Encode(bytes)}';
+    }
     return null;
   }
 

@@ -131,6 +131,13 @@ class StoryService extends ChangeNotifier {
         fileName: 'story_${DateTime.now().millisecondsSinceEpoch}.jpg',
         ownerUsername: user.username,
       );
+      if ((uploadedUrl == null || uploadedUrl.isEmpty) && imageBytes.length <= 2 * 1024 * 1024) {
+        uploadedUrl = 'data:image/jpeg;base64,${base64Encode(imageBytes)}';
+      }
+    }
+
+    if (text.trim().isEmpty && (uploadedUrl == null || uploadedUrl.isEmpty)) {
+      throw StateError('تعذر حفظ القصة لعدم توفر نص أو صورة صالحة');
     }
 
     final now = DateTime.now();

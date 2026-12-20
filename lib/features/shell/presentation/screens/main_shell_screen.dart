@@ -85,7 +85,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   Widget build(BuildContext context) {
     final bool hideNavForReels = false;
     final bool navDark = _isDarkMode;
-    final Color scaffoldBg = _isDarkMode ? const Color(0xFF070C10) : Colors.white;
+    final Color scaffoldBg = _isDarkMode ? const Color(0xFF0C1D1D) : Colors.white;
 
     return Scaffold(
       backgroundColor: scaffoldBg,

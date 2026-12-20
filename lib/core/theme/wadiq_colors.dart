@@ -3,35 +3,44 @@ import 'package:flutter/material.dart';
 class WadiqColors {
   WadiqColors._();
 
-  // Background & Surfaces (Obsidian Dark)
-  static const Color obsidianBlack = Color(0xFF0D0D0D);
-  static const Color darkCharcoal = Color(0xFF161616);
-  static const Color cardSurface = Color(0xFF1A1A1C);
-  static const Color elevatedSurface = Color(0xFF242426);
-  static const Color surfaceBorder = Color(0xFF2A2A2D);
+  // Background & Surfaces (Deep Emerald Green Theme)
+  static const Color obsidianBlack = Color(0xFF0C1D1D);
+  static const Color darkCharcoal = Color(0xFF0F2624);
+  static const Color cardSurface = Color(0xFF0D2321);
+  static const Color elevatedSurface = Color(0xFF14312E);
+  static const Color surfaceBorder = Color(0xFF1E443E);
 
-  // Primary Accent (Amber Glow)
-  static const Color primaryAmber = Color(0xFFFF6B35);
-  static const Color amberLight = Color(0xFFFF8555);
-  static const Color amberDark = Color(0xFFE55722);
-  static const Color amberGlow = Color(0x66FF6B35);
+  // Semantic Green Palette
+  static const Color deepGreenBg = Color(0xFF0C1D1D);
+  static const Color cardGreenDark = Color(0xFF0D2321);
+  static const Color primaryGreen = Color(0xFF109F6B);
+  static const Color emeraldBright = Color(0xFF1EE37E);
+  static const Color tealGreen = Color(0xFF1D6959);
+
+  // Primary Accent (Green — replaces legacy Amber/Orange across the app)
+  static const Color primaryAmber = Color(0xFF109F6B);
+  static const Color amberLight = Color(0xFF1EE37E);
+  static const Color amberDark = Color(0xFF1D6959);
+  static const Color amberGlow = Color(0x66109F6B);
 
   // Gradients
   static const LinearGradient amberGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [
-      Color(0xFFFF7A00),
-      Color(0xFFFF521B),
+      Color(0xFF1EE37E),
+      Color(0xFF109F6B),
     ],
   );
+
+  static const LinearGradient greenGradient = amberGradient;
 
   static const LinearGradient cardGlowGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
     colors: [
-      Color(0x1AFF6B35),
-      Color(0x000D0D0D),
+      Color(0x1A109F6B),
+      Color(0x000C1D1D),
     ],
   );
 
@@ -47,12 +56,12 @@ class WadiqColors {
 
   // Typography
   static const Color textPrimary = Color(0xFFFFFFFF);
-  static const Color textSecondary = Color(0xFFA0A0A5);
-  static const Color textMuted = Color(0xFF6E6E75);
+  static const Color textSecondary = Color(0xFFA8C4BC);
+  static const Color textMuted = Color(0xFF6E8D85);
 
   // Interactive & Status
-  static const Color success = Color(0xFF10B981);
+  static const Color success = Color(0xFF109F6B);
   static const Color alert = Color(0xFFEF4444);
-  static const Color info = Color(0xFF3B82F6);
-  static const Color divider = Color(0xFF242427);
+  static const Color info = Color(0xFF1D6959);
+  static const Color divider = Color(0xFF183632);
 }

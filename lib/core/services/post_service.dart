@@ -166,6 +166,8 @@ class PostService {
   PostService._();
   static final PostService instance = PostService._();
 
+  static const String _localPostsKey = 'wadiq_local_posts_v1';
+  final ValueNotifier<int> postsVersion = ValueNotifier<int>(0);
   final List<PostModel> _localPosts = [];
   final Set<String> _likedPostIds = {};
   final Set<String> _bookmarkedPostIds = {};
@@ -192,6 +194,16 @@ class PostService {
     if (_preferencesLoaded) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+      final localRaw = prefs.getString(_localPostsKey);
+      if (localRaw != null && localRaw.isNotEmpty) {
+        final decoded = jsonDecode(localRaw) as List<dynamic>;
+        _localPosts.clear();
+        for (final item in decoded) {
+          if (item is Map) {
+            _localPosts.add(PostModel.fromMap(Map<String, dynamic>.from(item)));
+          }
+        }
+      }
       final liked = prefs.getStringList('wadiq_liked_posts');
       if (liked != null) _likedPostIds.addAll(liked);
 
@@ -557,12 +569,32 @@ class PostService {
         };
         await client.from('posts').insert(payload);
       } catch (e) {
-        debugPrint('Error inserting post to Supabase: $e');
-        return false;
+        debugPrint('Error inserting post to Supabase (saving locally): $e');
       }
     }
 
     _localPosts.insert(0, newPost);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final serialized = _localPosts.take(40).map((p) => {
+        'id': p.id,
+        'author_name': p.authorName,
+        'author_username': p.authorUsername,
+        'author_role': p.authorRole,
+        'author_avatar': p.authorAvatar,
+        'content': p.content,
+        'media_urls': p.mediaUrls,
+        'poll_question': p.pollQuestion,
+        'poll_options': p.pollOptions,
+        'likes_count': p.likesCount,
+        'comments_count': p.commentsCount,
+        'reposts_count': p.repostsCount,
+        'created_at': p.createdAt.toIso8601String(),
+        'expires_at': p.expiresAt.toIso8601String(),
+      }).toList();
+      await prefs.setString(_localPostsKey, jsonEncode(serialized));
+    } catch (_) {}
+    postsVersion.value++;
 
     // Archive post text & media into Telegram Channels (#5 posts, #30 postImages, #31 postVideos)
     WadiqApiService.instance.logTelegramEvent(

@@ -39,18 +39,38 @@ class CommunityScreen extends StatefulWidget {
 }
 
 class _CommunityScreenState extends State<CommunityScreen> {
-  static const Color _brightGreen = Color(0xFF1EE37E);
+  static const Color _brightGreen = Color(0xFF109F6B);
+  static const Color _appBgGreen = Color(0xFF0C1D1D);
+  static const Color _captionBoxGreen = Color(0xFF0D2321);
 
   int _selectedSubTab = 0; // 0: منشورات, 1: الريلز
   bool _loadingPosts = true;
   List<PostModel> _posts = [];
   bool _showTopBar = true;
   double _lastScrollOffset = 0;
+  final Set<String> _expandedPostIds = {};
 
   @override
   void initState() {
     super.initState();
+    PostService.instance.postsVersion.addListener(_onDataChanged);
+    StoryService.instance.addListener(_onStoriesChanged);
     _loadHomeData();
+  }
+
+  @override
+  void dispose() {
+    PostService.instance.postsVersion.removeListener(_onDataChanged);
+    StoryService.instance.removeListener(_onStoriesChanged);
+    super.dispose();
+  }
+
+  void _onDataChanged() {
+    _loadHomeData();
+  }
+
+  void _onStoriesChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadHomeData() async {
@@ -94,71 +114,268 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _openQuickStoryComposer() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
-    if (picked != null) {
+    final messenger = ScaffoldMessenger.of(context);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _captionBoxGreen,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined, color: _brightGreen),
+                title: const Text('قصة بصورة من المعرض', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                onTap: () => Navigator.pop(ctx, 'image'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.text_fields_rounded, color: _brightGreen),
+                title: const Text('قصة نصية', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                onTap: () => Navigator.pop(ctx, 'text'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (choice == null || !mounted) return;
+
+    if (choice == 'image') {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+      if (picked == null || !mounted) return;
       final bytes = await picked.readAsBytes();
-      await StoryService.instance.addStory(text: '', imageBytes: bytes);
-      if (mounted) setState(() {});
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('جاري نشر القصة...'),
+          backgroundColor: _captionBoxGreen,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      try {
+        await StoryService.instance.addStory(text: '', imageBytes: bytes);
+        if (!mounted) return;
+        setState(() {});
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('تم نشر القصة بنجاح ✓'),
+            backgroundColor: _brightGreen,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('تعذر نشر القصة: $e'),
+            backgroundColor: const Color(0xFFB91C1C),
+          ),
+        );
+      }
+      return;
+    }
+
+    final textController = TextEditingController();
+    final submitted = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: _captionBoxGreen,
+          title: const Text('أضف قصة نصية', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          content: TextField(
+            controller: textController,
+            maxLines: 4,
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              hintText: 'اكتب قصتك هنا...',
+              hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: _brightGreen.withValues(alpha: 0.5)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: _brightGreen),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء', style: TextStyle(color: Colors.white70)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: _brightGreen, foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(ctx, textController.text.trim()),
+              child: const Text('نشر'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (submitted != null && submitted.isNotEmpty) {
+      try {
+        await StoryService.instance.addStory(text: submitted);
+        if (!mounted) return;
+        setState(() {});
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('تم نشر القصة بنجاح ✓'),
+            backgroundColor: _brightGreen,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('تعذر نشر القصة: $e'),
+            backgroundColor: const Color(0xFFB91C1C),
+          ),
+        );
+      }
     }
   }
 
   void _openStoryViewer(List<StoryModel> stories, int initialIdx) {
     if (stories.isEmpty) return;
     int idx = initialIdx.clamp(0, stories.length - 1);
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.94),
-      builder: (ctx) => StatefulBuilder(
-        builder: (_, setModalState) {
-          final s = stories[idx];
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: Scaffold(
-              backgroundColor: Colors.black,
-              body: SafeArea(
-                child: Stack(
-                  children: [
-                    Center(
-                      child: s.mediaUrl != null && s.mediaUrl!.isNotEmpty
-                          ? Image.network(s.mediaUrl!, fit: BoxFit.contain)
-                          : Padding(
-                              padding: const EdgeInsets.all(24),
+    final myUsername = AuthService.instance.currentUser.username.toLowerCase();
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (_, setModalState) {
+            final s = stories[idx];
+            final hasImg = s.mediaUrl != null && s.mediaUrl!.isNotEmpty;
+            final isMine = s.authorUsername.toLowerCase() == myUsername;
+
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                backgroundColor: _appBgGreen,
+                body: SafeArea(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (details) {
+                      final width = MediaQuery.of(ctx).size.width;
+                      if (details.localPosition.dx < width * 0.35) {
+                        if (idx > 0) {
+                          setModalState(() => idx--);
+                        }
+                      } else {
+                        if (idx < stories.length - 1) {
+                          setModalState(() => idx++);
+                        } else {
+                          Navigator.pop(ctx);
+                        }
+                      }
+                    },
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (hasImg)
+                          Center(child: _buildStoryMedia(s.mediaUrl!, fit: BoxFit.contain))
+                        else
+                          Container(
+                            color: _captionBoxGreen,
+                            padding: const EdgeInsets.all(28),
+                            child: Center(
                               child: Text(
                                 s.text,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                                style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold, height: 1.5),
                               ),
                             ),
+                          ),
+                        if (hasImg && s.text.isNotEmpty)
+                          Positioned(
+                            bottom: 42,
+                            left: 20,
+                            right: 20,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: _captionBoxGreen.withValues(alpha: 0.85),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                s.text,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white, fontSize: 14),
+                              ),
+                            ),
+                          ),
+                        Positioned(
+                          top: 8,
+                          left: 12,
+                          right: 12,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: List.generate(stories.length, (i) {
+                                  return Expanded(
+                                    child: Container(
+                                      height: 3,
+                                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                                      decoration: BoxDecoration(
+                                        color: i <= idx ? _brightGreen : Colors.white.withValues(alpha: 0.25),
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  WadiqAvatar(
+                                    fallbackInitial: s.authorName.isNotEmpty ? s.authorName[0] : 'و',
+                                    avatarUrl: s.authorAvatar,
+                                    radius: 18,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      '@${s.authorUsername}',
+                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                  if (isMine)
+                                    IconButton(
+                                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.white70),
+                                      onPressed: () async {
+                                        await StoryService.instance.deleteStory(s.id);
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                        if (mounted) setState(() {});
+                                      },
+                                    ),
+                                  IconButton(
+                                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                                    onPressed: () => Navigator.pop(ctx),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    Positioned(
-                      top: 12,
-                      left: 16,
-                      right: 16,
-                      child: Row(
-                        children: [
-                          WadiqAvatar(
-                            fallbackInitial: s.authorName.isNotEmpty ? s.authorName[0] : 'و',
-                            avatarUrl: s.authorAvatar,
-                            radius: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text('@${s.authorUsername}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close_rounded, color: Colors.white),
-                            onPressed: () => Navigator.pop(ctx),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -216,7 +433,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFF070C10),
+        backgroundColor: _appBgGreen,
         extendBody: true,
         body: isReels
             ? Stack(
@@ -239,17 +456,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 ],
               )
             : Container(
-                decoration: const BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(0.75, -0.95),
-                    radius: 1.15,
-                    colors: [
-                      Color(0xFF0F6B46),
-                      Color(0xFF07241B),
-                      Color(0xFF060A0D),
-                    ],
-                  ),
-                ),
+                color: _appBgGreen,
                 child: SafeArea(
                   bottom: false,
                   child: Column(
@@ -469,7 +676,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       onTap: _openQuickStoryComposer,
       child: Container(
         width: 68,
-        margin: const EdgeInsets.only(right: 10),
+        margin: const EdgeInsets.only(right: 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -499,7 +706,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     decoration: BoxDecoration(
                       color: _brightGreen,
                       shape: BoxShape.circle,
-                      border: Border.all(color: const Color(0xFF070C10), width: 1.8),
+                      border: Border.all(color: _appBgGreen, width: 1.8),
                     ),
                     child: const Icon(Icons.add_rounded, color: Colors.white, size: 14),
                   ),
@@ -528,7 +735,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       onTap: onTap,
       child: Container(
         width: 68,
-        margin: const EdgeInsets.only(right: 10),
+        margin: const EdgeInsets.only(right: 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -542,10 +749,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
               ),
               child: ClipOval(
                 child: (story.mediaUrl != null && story.mediaUrl!.isNotEmpty)
-                    ? Image.network(
+                    ? _buildStoryMedia(
                         story.mediaUrl!,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => WadiqAvatar(
+                        fallback: WadiqAvatar(
                           fallbackInitial: story.authorName.isNotEmpty ? story.authorName[0] : 'و',
                           avatarUrl: story.authorAvatar,
                           radius: 26,
@@ -572,6 +779,29 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildStoryMedia(String url, {required BoxFit fit, Widget? fallback}) {
+    final clean = url.trim();
+    if (clean.startsWith('data:image')) {
+      try {
+        final comma = clean.indexOf(',');
+        final bytes = base64Decode(comma != -1 ? clean.substring(comma + 1) : clean);
+        return Image.memory(
+          bytes,
+          fit: fit,
+          errorBuilder: (_, __, ___) => fallback ?? const Icon(Icons.broken_image, color: Colors.white54),
+        );
+      } catch (_) {}
+    }
+    final displayUrl = clean.startsWith('/api/') || !clean.startsWith('http')
+        ? WadiqApiService.instance.getMediaUrl(clean)
+        : clean;
+    return Image.network(
+      displayUrl,
+      fit: fit,
+      errorBuilder: (_, __, ___) => fallback ?? const Icon(Icons.broken_image, color: Colors.white54),
     );
   }
 
@@ -609,274 +839,356 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final bool hasMedia = post.mediaUrls.isNotEmpty;
     final bool isFollowed = PostService.instance.isUserFollowed(post.authorUsername);
     final bool isSelf = post.authorUsername.toLowerCase() == AuthService.instance.currentUser.username.toLowerCase();
+    final bool isExpanded = _expandedPostIds.contains(post.id);
+    final String caption = post.content.trim();
+    final bool isLongCaption = caption.length > 90 || '\n'.allMatches(caption).length >= 2;
 
-    return SizedBox(
-      height: cardHeight,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: GestureDetector(
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
-            ).then((_) => setState(() {}));
-          },
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // 1. Background image(s) (full uncropped fit over blurred backdrop) or gradient
-              if (hasMedia)
-                post.mediaUrls.length == 1
-                    ? _buildCardMedia(post.mediaUrls.first)
-                    : PageView.builder(
-                        itemCount: post.mediaUrls.length,
-                        itemBuilder: (_, idx) => _buildCardMedia(post.mediaUrls[idx]),
-                      )
-              else
-                Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF0E2A3A), Color(0xFF1A4F6B), Color(0xFF1E6A8E)],
-                    ),
-                  ),
-                ),
+    final Widget mediaStack = Stack(
+      fit: (hasMedia && post.mediaUrls.length == 1) ? StackFit.loose : StackFit.expand,
+      children: [
+        // 1. Full image at natural aspect ratio (zero top/bottom borders) or #0D2321 text card background
+        if (hasMedia)
+          post.mediaUrls.length == 1
+              ? ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 230),
+                  child: _buildCardMedia(post.mediaUrls.first, naturalWidth: true),
+                )
+              : PageView.builder(
+                  itemCount: post.mediaUrls.length,
+                  itemBuilder: (_, idx) => _buildCardMedia(post.mediaUrls[idx]),
+                )
+        else
+          Container(color: _captionBoxGreen),
 
-              // Subtle top & bottom scrim for legibility
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.35, 0.72, 1.0],
-                    colors: [
-                      Colors.black.withValues(alpha: 0.24),
-                      Colors.transparent,
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.24),
-                    ],
-                  ),
+        // Subtle top & bottom scrim for legibility
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.35, 0.72, 1.0],
+                  colors: [
+                    Colors.black.withValues(alpha: 0.24),
+                    Colors.transparent,
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.24),
+                  ],
                 ),
               ),
+            ),
+          ),
+        ),
 
-              // Text-only post centered content
-              if (!hasMedia)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(72, 68, 22, 68),
-                    child: Text(
-                      post.content,
-                      textAlign: TextAlign.center,
-                      maxLines: 6,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        height: 1.5,
-                      ),
+        // Text-only post centered content with green hashtags
+        if (!hasMedia)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(68, 68, 22, 68),
+              child: _buildRichHashtagText(
+                caption,
+                maxLines: isExpanded ? null : 6,
+                fontSize: 17.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+
+        // 2. Top-left author avatar + @username + date (matching reference)
+        Positioned(
+          top: 14,
+          left: 14,
+          right: 74,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => UserProfileScreen(
+                      name: post.authorName,
+                      role: post.authorRole,
+                      handle: '@${post.authorUsername}',
+                      avatarChar: post.authorName.isNotEmpty ? post.authorName[0] : 'و',
+                      avatarUrl: post.authorAvatar,
                     ),
                   ),
-                ),
-
-              // 2. Top-left author avatar + @username + date (matching reference)
-              Positioned(
-                top: 14,
-                left: 14,
-                right: 74,
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => UserProfileScreen(
-                            name: post.authorName,
-                            role: post.authorRole,
-                            handle: '@${post.authorUsername}',
-                            avatarChar: post.authorName.isNotEmpty ? post.authorName[0] : 'و',
-                            avatarUrl: post.authorAvatar,
-                          ),
-                        ),
-                      );
-                    },
-                    child: Row(
+                );
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(1.5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.3),
+                    ),
+                    child: WadiqAvatar(
+                      fallbackInitial: post.authorName.isNotEmpty ? post.authorName[0] : 'و',
+                      avatarUrl: post.authorAvatar,
+                      radius: 17,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(1.5),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.3),
-                          ),
-                          child: WadiqAvatar(
-                            fallbackInitial: post.authorName.isNotEmpty ? post.authorName[0] : 'و',
-                            avatarUrl: post.authorAvatar,
-                            radius: 17,
+                        Text(
+                          '@${post.authorUsername}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                        const SizedBox(width: 9),
-                        Flexible(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '@${post.authorUsername}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                _formatPostDate(post.createdAt),
-                                textDirection: TextDirection.rtl,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.80),
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ],
+                        Text(
+                          _formatPostDate(post.createdAt),
+                          textDirection: TextDirection.rtl,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.80),
+                            fontSize: 11.5,
                           ),
                         ),
                       ],
                     ),
                   ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // 3. Right vertical ultra-transparent frosted glass action bar with real counts, vertically centered
+        Positioned(
+          right: 0,
+          top: 0,
+          bottom: 0,
+          child: Center(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  decoration: BoxDecoration(
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+                    color: Colors.white.withValues(alpha: 0.02),
+                    border: Border(
+                      top: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.6),
+                      left: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.6),
+                      bottom: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.6),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildFloatingGlassAction(
+                        icon: post.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                        color: post.isLiked ? _brightGreen : Colors.white.withValues(alpha: 0.96),
+                        count: _formatCompactCount(post.likesCount),
+                        isActive: post.isLiked,
+                        onTap: () => setState(() => PostService.instance.toggleLike(post)),
+                      ),
+                      const SizedBox(height: 10),
+                      _buildFloatingGlassAction(
+                        icon: post.isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                        color: post.isBookmarked ? _brightGreen : Colors.white.withValues(alpha: 0.96),
+                        isActive: post.isBookmarked,
+                        onTap: () => setState(() => PostService.instance.toggleBookmark(post)),
+                      ),
+                      const SizedBox(height: 10),
+                      _buildFloatingGlassAction(
+                        customPainter: _ExactChatBubblePainter(
+                          color: Colors.white.withValues(alpha: 0.96),
+                        ),
+                        color: Colors.white.withValues(alpha: 0.96),
+                        count: _formatCompactCount(post.commentsCount),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
+                          ).then((_) => setState(() {}));
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      _buildFloatingGlassAction(
+                        customPainter: _ExactForwardSharePainter(
+                          color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.96),
+                        ),
+                        color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.96),
+                        count: _formatCompactCount(post.repostsCount),
+                        isActive: post.isReposted,
+                        onTap: () => setState(() => PostService.instance.toggleRepost(post)),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+            ),
+          ),
+        ),
 
-              // 3. Right vertical ultra-transparent frosted glass action bar, vertically centered
-              Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-                        decoration: BoxDecoration(
-                          borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
-                          color: Colors.white.withValues(alpha: 0.05),
-                          border: Border(
-                            top: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
-                            left: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
-                            bottom: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildFloatingGlassAction(
-                              icon: post.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                              color: post.isLiked ? _brightGreen : Colors.white.withValues(alpha: 0.94),
-                              isActive: post.isLiked,
-                              onTap: () => setState(() => PostService.instance.toggleLike(post)),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildFloatingGlassAction(
-                              icon: post.isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                              color: post.isBookmarked ? _brightGreen : Colors.white.withValues(alpha: 0.94),
-                              isActive: post.isBookmarked,
-                              onTap: () => setState(() => PostService.instance.toggleBookmark(post)),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildFloatingGlassAction(
-                              customPainter: _ExactChatBubblePainter(
-                                color: Colors.white.withValues(alpha: 0.94),
-                              ),
-                              color: Colors.white.withValues(alpha: 0.94),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
-                                ).then((_) => setState(() {}));
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            _buildFloatingGlassAction(
-                              customPainter: _ExactForwardSharePainter(
-                                color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.94),
-                              ),
-                              color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.94),
-                              isActive: post.isReposted,
-                              onTap: () => setState(() => PostService.instance.toggleRepost(post)),
-                            ),
-                          ],
-                        ),
+        // 4. Bottom-left "متابعة +" frosted pill
+        if (!isSelf)
+          Positioned(
+            left: 14,
+            bottom: 14,
+            child: GestureDetector(
+              onTap: () => setState(() => PostService.instance.toggleFollowUser(post.authorUsername)),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: isFollowed
+                          ? _brightGreen.withValues(alpha: 0.28)
+                          : Colors.black.withValues(alpha: 0.34),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isFollowed ? _brightGreen : Colors.white.withValues(alpha: 0.42),
+                        width: 1,
                       ),
+                    ),
+                    child: Text(
+                      isFollowed ? 'متابَع ✓' : 'متابعة +',
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
               ),
+            ),
+          ),
+      ],
+    );
 
-              // 4. Bottom-left "+ متابعة" frosted pill (and optional 1-line media caption)
-              Positioned(
-                left: 14,
-                right: 72,
-                bottom: 16,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: GestureDetector(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
+          ).then((_) => setState(() {}));
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (hasMedia)
+              post.mediaUrls.length == 1
+                  ? mediaStack
+                  : AspectRatio(
+                      aspectRatio: 4 / 5,
+                      child: mediaStack,
+                    )
+            else
+              SizedBox(
+                height: (cardHeight * 0.82).clamp(270.0, 340.0),
+                child: mediaStack,
+              ),
+            if (hasMedia && caption.isNotEmpty)
+              Container(
+                width: double.infinity,
+                color: _captionBoxGreen,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (hasMedia && post.content.trim().isNotEmpty) ...[
-                      Text(
-                        post.content,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.92),
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    if (!isSelf)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: GestureDetector(
-                          onTap: () => setState(() => PostService.instance.toggleFollowUser(post.authorUsername)),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: isFollowed
-                                      ? _brightGreen.withValues(alpha: 0.28)
-                                      : Colors.white.withValues(alpha: 0.22),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: isFollowed ? _brightGreen : Colors.white.withValues(alpha: 0.45),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Text(
-                                  isFollowed ? 'متابَع ✓' : 'متابعة +',
-                                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                            ),
+                    _buildRichHashtagText(
+                      caption,
+                      maxLines: isExpanded ? null : 2,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    if (isLongCaption) ...[
+                      const SizedBox(height: 6),
+                      GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            if (isExpanded) {
+                              _expandedPostIds.remove(post.id);
+                            } else {
+                              _expandedPostIds.add(post.id);
+                            }
+                          });
+                        },
+                        child: Text(
+                          isExpanded ? 'عرض أقل' : 'عرض المزيد',
+                          style: const TextStyle(
+                            color: _brightGreen,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
+  }
+
+  Widget _buildRichHashtagText(
+    String text, {
+    int? maxLines,
+    double fontSize = 14,
+    FontWeight fontWeight = FontWeight.w500,
+  }) {
+    final regex = RegExp(r'(#[^\s#]+)');
+    final spans = <TextSpan>[];
+    int start = 0;
+
+    for (final match in regex.allMatches(text)) {
+      if (match.start > start) {
+        spans.add(TextSpan(text: text.substring(start, match.start)));
+      }
+      spans.add(
+        TextSpan(
+          text: match.group(0),
+          style: const TextStyle(
+            color: _brightGreen,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+      start = match.end;
+    }
+    if (start < text.length) {
+      spans.add(TextSpan(text: text.substring(start)));
+    }
+
+    return Text.rich(
+      TextSpan(
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          height: 1.45,
+        ),
+        children: spans,
+      ),
+      textAlign: TextAlign.center,
+      maxLines: maxLines,
+      overflow: maxLines != null ? TextOverflow.ellipsis : TextOverflow.visible,
+    );
+  }
+
+  String _formatCompactCount(int value) {
+    if (value <= 0) return '0';
+    if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
+    if (value >= 1000) return '${(value / 1000).toStringAsFixed(1)}K';
+    return '$value';
   }
 
   Widget _buildFloatingGlassAction({
@@ -884,31 +1196,49 @@ class _CommunityScreenState extends State<CommunityScreen> {
     CustomPainter? customPainter,
     required Color color,
     required VoidCallback onTap,
+    String? count,
     bool isActive = false,
   }) {
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: isActive
-              ? _brightGreen.withValues(alpha: 0.14)
-              : Colors.white.withValues(alpha: 0.06),
-          border: Border.all(
-            color: isActive
-                ? _brightGreen.withValues(alpha: 0.34)
-                : Colors.white.withValues(alpha: 0.18),
-            width: 0.6,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isActive
+                  ? _brightGreen.withValues(alpha: 0.14)
+                  : Colors.white.withValues(alpha: 0.03),
+              border: Border.all(
+                color: isActive
+                    ? _brightGreen.withValues(alpha: 0.40)
+                    : Colors.white.withValues(alpha: 0.24),
+                width: 0.65,
+              ),
+            ),
+            child: Center(
+              child: customPainter != null
+                  ? CustomPaint(size: const Size(17, 17), painter: customPainter)
+                  : Icon(icon, color: color, size: 17),
+            ),
           ),
-        ),
-        child: Center(
-          child: customPainter != null
-              ? CustomPaint(size: const Size(18, 18), painter: customPainter)
-              : Icon(icon, color: color, size: 18),
-        ),
+          if (count != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              count,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -921,35 +1251,27 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return '${dt.day} ${months[(dt.month - 1).clamp(0, 11)]}';
   }
 
-  Widget _buildCardMedia(String url) {
-    Widget buildImg(BoxFit fit) {
-      if (url.startsWith('data:image')) {
-        try {
-          final comma = url.indexOf(',');
-          final bytes = base64Decode(comma != -1 ? url.substring(comma + 1) : url);
-          return Image.memory(bytes, fit: fit);
-        } catch (_) {}
-      }
-      final displayUrl = url.startsWith('/api/') || !url.startsWith('http')
-          ? WadiqApiService.instance.getMediaUrl(url)
-          : url;
-      return Image.network(
-        displayUrl,
-        fit: fit,
-        errorBuilder: (_, __, ___) => Container(color: const Color(0xFF0E2A3A)),
-      );
+  Widget _buildCardMedia(String url, {bool naturalWidth = false}) {
+    final fit = naturalWidth ? BoxFit.fitWidth : BoxFit.cover;
+    if (url.startsWith('data:image')) {
+      try {
+        final comma = url.indexOf(',');
+        final bytes = base64Decode(comma != -1 ? url.substring(comma + 1) : url);
+        return Image.memory(
+          bytes,
+          width: double.infinity,
+          fit: fit,
+        );
+      } catch (_) {}
     }
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        buildImg(BoxFit.cover),
-        BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-          child: Container(color: Colors.black.withValues(alpha: 0.22)),
-        ),
-        Center(child: buildImg(BoxFit.contain)),
-      ],
+    final displayUrl = url.startsWith('/api/') || !url.startsWith('http')
+        ? WadiqApiService.instance.getMediaUrl(url)
+        : url;
+    return Image.network(
+      displayUrl,
+      width: double.infinity,
+      fit: fit,
+      errorBuilder: (_, __, ___) => Container(height: 240, color: _captionBoxGreen),
     );
   }
 }
