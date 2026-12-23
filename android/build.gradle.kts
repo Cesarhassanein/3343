@@ -20,8 +20,11 @@ subprojects {
 }
 
 subprojects {
-    if (project.name == "camera_android_camerax") {
-        plugins.withId("com.android.library") {
+    plugins.withId("com.android.library") {
+        extensions.configure<com.android.build.gradle.LibraryExtension> {
+            compileSdk = 37
+        }
+        if (project.name == "camera_android_camerax") {
             dependencies {
                 add("implementation", "androidx.concurrent:concurrent-futures:1.2.0")
             }
