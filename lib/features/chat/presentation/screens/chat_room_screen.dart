@@ -447,7 +447,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Future<void> _sendDocumentAttachment() async {
     try {
-      final result = await FilePicker.pickFiles(withData: true);
+      final result = await FilePicker.platform.pickFiles(withData: true);
       if (result == null || result.files.isEmpty) return;
       final file = result.files.first;
       final bytes = file.bytes;
@@ -604,7 +604,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Future<void> _sendAudioAttachment() async {
     try {
-      final result = await FilePicker.pickFiles(type: FileType.audio, withData: true);
+      final result = await FilePicker.platform.pickFiles(type: FileType.audio, withData: true);
       if (result == null || result.files.isEmpty) return;
       final file = result.files.first;
       final bytes = file.bytes;
