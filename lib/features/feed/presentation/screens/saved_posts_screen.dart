@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../core/services/post_service.dart';
 import '../../../../core/services/reel_service.dart';
+import '../../../../core/services/story_service.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
+import '../../../community/presentation/screens/story_viewer_screen.dart';
 import '../widgets/post_card.dart';
 import 'post_detail_screen.dart';
 import '../../../reels/presentation/screens/reel_detail_screen.dart';
@@ -15,10 +17,11 @@ class SavedPostsScreen extends StatefulWidget {
 }
 
 class _SavedPostsScreenState extends State<SavedPostsScreen> {
-  int _activeTabIndex = 0; // 0: المنشورات, 1: مقاطع الريلز
+  int _activeTabIndex = 0; // 0: المنشورات, 1: مقاطع الريلز, 2: القصص
   late bool _isDarkMode;
   List<PostModel> _savedPosts = [];
   List<ReelModel> _savedReels = [];
+  List<StoryModel> _savedStories = [];
   bool _isLoading = true;
 
   @override
@@ -67,10 +70,14 @@ class _SavedPostsScreenState extends State<SavedPostsScreen> {
     final allReels = await ReelService.instance.fetchReels();
     final savedReels = allReels.where((r) => ReelService.instance.isReelSaved(r.id)).toList();
 
+    await StoryService.instance.ensureLoaded();
+    final savedStories = StoryService.instance.getSavedStories();
+
     if (mounted) {
       setState(() {
         _savedPosts = savedPosts;
         _savedReels = savedReels;
+        _savedStories = savedStories;
         _isLoading = false;
       });
     }
@@ -171,8 +178,24 @@ class _SavedPostsScreenState extends State<SavedPostsScreen> {
                   Expanded(
                     child: _buildCapsuleTab(
                       index: 1,
-                      label: "مقاطع الريلز (${_savedReels.length})",
+                      label: "الريلز (${_savedReels.length})",
                       isActive: _activeTabIndex == 1,
+                      sageColor: sageColor,
+                      borderActive: borderActive,
+                      borderInactive: borderInactive,
+                      titleColor: titleColor,
+                      textMuted: textMuted,
+                    ),
+                  ),
+
+                  const SizedBox(width: 10),
+
+                  // 3rd Tab: القصص
+                  Expanded(
+                    child: _buildCapsuleTab(
+                      index: 2,
+                      label: "القصص (${_savedStories.length})",
+                      isActive: _activeTabIndex == 2,
                       sageColor: sageColor,
                       borderActive: borderActive,
                       borderInactive: borderInactive,
@@ -192,7 +215,11 @@ class _SavedPostsScreenState extends State<SavedPostsScreen> {
                   ? Center(
                       child: CircularProgressIndicator(color: sageColor, strokeWidth: 2.2),
                     )
-                  : (_activeTabIndex == 0 ? _buildSavedPostsView(sageColor, borderInactive, titleColor, textMuted) : _buildSavedReelsView(sageColor, borderInactive, titleColor, textMuted)),
+                  : (_activeTabIndex == 0
+                      ? _buildSavedPostsView(sageColor, borderInactive, titleColor, textMuted)
+                      : _activeTabIndex == 1
+                          ? _buildSavedReelsView(sageColor, borderInactive, titleColor, textMuted)
+                          : _buildSavedStoriesView(sageColor, borderInactive, titleColor, textMuted)),
             ),
           ],
         ),
@@ -404,6 +431,72 @@ class _SavedPostsScreenState extends State<SavedPostsScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildSavedStoriesView(
+    Color sageColor,
+    Color borderInactive,
+    Color titleColor,
+    Color descColor,
+  ) {
+    if (_savedStories.isEmpty) {
+      return _buildEmptyState(
+        title: "لا توجد قصص محفوظة",
+        desc: "يمكنك حفظ أي قصة من قائمة المزيد للرجوع إليها هنا.",
+        sageColor: sageColor,
+        borderColor: borderInactive,
+        titleColor: titleColor,
+        descColor: descColor,
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      itemCount: _savedStories.length,
+      itemBuilder: (_, idx) {
+        final s = _savedStories[idx];
+        return Card(
+          color: _isDarkMode ? const Color(0xFF0D2321) : const Color(0xFFF3F8F5),
+          margin: const EdgeInsets.only(bottom: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: ListTile(
+            leading: Icon(Icons.auto_stories_rounded, color: sageColor),
+            title: Text(
+              '@${s.authorUsername}',
+              style: TextStyle(color: titleColor, fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              s.text.isNotEmpty ? s.text : 'قصة وسائط محفوظة',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: descColor),
+            ),
+            trailing: IconButton(
+              icon: Icon(Icons.bookmark_remove_outlined, color: sageColor),
+              onPressed: () async {
+                await StoryService.instance.toggleSaveStory(s);
+                _loadSavedItems();
+              },
+            ),
+            onTap: () {
+              final grp = UserStoryGroup(
+                username: s.authorUsername,
+                displayName: s.authorName,
+                avatarUrl: s.authorAvatar,
+                stories: [s],
+              );
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  fullscreenDialog: true,
+                  builder: (_) => StoryViewerScreen(groups: [grp]),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 

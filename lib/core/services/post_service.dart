@@ -22,6 +22,7 @@ class PostModel {
   int likesCount;
   int commentsCount;
   int repostsCount;
+  int bookmarksCount;
   bool isLiked;
   bool isBookmarked;
   bool isReposted;
@@ -46,6 +47,7 @@ class PostModel {
     this.likesCount = 0,
     this.commentsCount = 0,
     this.repostsCount = 0,
+    this.bookmarksCount = 0,
     this.isLiked = false,
     this.isBookmarked = false,
     this.isReposted = false,
@@ -121,6 +123,7 @@ class PostModel {
     'likes_count': likesCount,
     'comments_count': commentsCount,
     'reposts_count': repostsCount,
+    'bookmarks_count': bookmarksCount,
     'user_reaction': userReaction,
     'created_at': createdAt.toIso8601String(),
     'expires_at': expiresAt.toIso8601String(),
@@ -155,6 +158,7 @@ class PostModel {
       likesCount: (map['likes_count'] as num?)?.toInt() ?? 0,
       commentsCount: (map['comments_count'] as num?)?.toInt() ?? 0,
       repostsCount: (map['reposts_count'] as num?)?.toInt() ?? 0,
+      bookmarksCount: (map['bookmarks_count'] as num?)?.toInt() ?? 0,
       userReaction: map['user_reaction']?.toString(),
       createdAt: created,
       expiresAt: expires,
@@ -167,8 +171,11 @@ class PostService {
   static final PostService instance = PostService._();
 
   static const String _localPostsKey = 'wadiq_local_posts_v1';
+  static const String _cachedFeedKey = 'wadiq_cached_feed_v1';
   final ValueNotifier<int> postsVersion = ValueNotifier<int>(0);
   final List<PostModel> _localPosts = [];
+  final List<PostModel> _cachedFeedPosts = [];
+  List<PostModel> get cachedFeedPosts => List.unmodifiable(_cachedFeedPosts);
   final Set<String> _likedPostIds = {};
   final Set<String> _bookmarkedPostIds = {};
   final Set<String> _repostedPostIds = {};
@@ -181,6 +188,7 @@ class PostService {
 
   final Map<String, int> _postLikesCountOverrides = {};
   final Map<String, int> _postRepostsCountOverrides = {};
+  final Map<String, int> _postBookmarksCountOverrides = {};
   final Map<String, String> _postUserReactions = {};
 
   bool _preferencesLoaded = false;
@@ -239,6 +247,20 @@ class PostService {
       if (repostsJson != null) {
         final decoded = jsonDecode(repostsJson) as Map<String, dynamic>;
         decoded.forEach((k, v) => _postRepostsCountOverrides[k] = (v as num).toInt());
+      }
+
+      final bookmarksJson = prefs.getString('wadiq_post_bookmarks_counts');
+      if (bookmarksJson != null) {
+        final decoded = jsonDecode(bookmarksJson) as Map<String, dynamic>;
+        decoded.forEach((k, v) => _postBookmarksCountOverrides[k] = (v as num).toInt());
+      }
+
+      final cachedRaw = prefs.getString(_cachedFeedKey);
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        final decoded = jsonDecode(cachedRaw) as List<dynamic>;
+        _cachedFeedPosts
+          ..clear()
+          ..addAll(decoded.whereType<Map>().map((m) => PostModel.fromMap(Map<String, dynamic>.from(m))));
       }
 
       final reactionsJson = prefs.getString('wadiq_post_reactions');
@@ -366,6 +388,16 @@ class PostService {
     );
   }
 
+  Future<List<PostModel>> getCachedPostsInstant() async {
+    await _loadPreferences();
+    if (_cachedFeedPosts.isNotEmpty) {
+      return _cachedFeedPosts
+          .where((p) => !_blockedUsernames.contains(p.authorUsername.toLowerCase()) && !_hiddenPostIds.contains(p.id))
+          .toList();
+    }
+    return List<PostModel>.from(_localPosts);
+  }
+
   Future<List<PostModel>> fetchPosts() async {
     await _loadPreferences();
 
@@ -408,6 +440,12 @@ class PostService {
               p.repostsCount = _postRepostsCountOverrides[p.id]!;
             } else if (p.isReposted && p.repostsCount == 0) {
               p.repostsCount = 1;
+            }
+
+            if (_postBookmarksCountOverrides.containsKey(p.id)) {
+              p.bookmarksCount = _postBookmarksCountOverrides[p.id]!;
+            } else if (p.isBookmarked && p.bookmarksCount == 0) {
+              p.bookmarksCount = 1;
             }
 
             if (_postUserReactions.containsKey(p.id)) {
@@ -468,7 +506,14 @@ class PostService {
           }
 
           // Filter out blocked users and hidden posts
-          return combined.where((p) => !_blockedUsernames.contains(p.authorUsername.toLowerCase()) && !_hiddenPostIds.contains(p.id)).toList();
+          final visible = combined.where((p) => !_blockedUsernames.contains(p.authorUsername.toLowerCase()) && !_hiddenPostIds.contains(p.id)).toList();
+          _cachedFeedPosts
+            ..clear()
+            ..addAll(visible.take(30));
+          SharedPreferences.getInstance().then((prefs) {
+            prefs.setString(_cachedFeedKey, jsonEncode(_cachedFeedPosts.take(25).map((e) => e.toMap()).toList()));
+          }).catchError((_) {});
+          return visible;
         }
       } catch (e) {
         debugPrint('Error fetching posts from Supabase: $e');
@@ -490,6 +535,12 @@ class PostService {
 
       if (_postRepostsCountOverrides.containsKey(p.id)) {
         p.repostsCount = _postRepostsCountOverrides[p.id]!;
+      }
+
+      if (_postBookmarksCountOverrides.containsKey(p.id)) {
+        p.bookmarksCount = _postBookmarksCountOverrides[p.id]!;
+      } else if (p.isBookmarked && p.bookmarksCount == 0) {
+        p.bookmarksCount = 1;
       } else if (p.isReposted && p.repostsCount == 0) {
         p.repostsCount = 1;
       }
@@ -758,12 +809,17 @@ class PostService {
 
   void toggleBookmark(PostModel post) {
     post.isBookmarked = !post.isBookmarked;
+    post.bookmarksCount = (post.bookmarksCount + (post.isBookmarked ? 1 : -1)).clamp(0, 999999);
     if (post.isBookmarked) {
       _bookmarkedPostIds.add(post.id);
     } else {
       _bookmarkedPostIds.remove(post.id);
     }
+    _postBookmarksCountOverrides[post.id] = post.bookmarksCount;
     _saveBookmarkedPosts();
+    SharedPreferences.getInstance().then((prefs) {
+      prefs.setString('wadiq_post_bookmarks_counts', jsonEncode(_postBookmarksCountOverrides));
+    }).catchError((_) {});
     WadiqApiService.instance.logTelegramEvent(
       channelKey: TelegramStorageChannels.savedItems,
       summary: post.isBookmarked ? 'حفظ منشور' : 'إزالة منشور من المحفوظات',

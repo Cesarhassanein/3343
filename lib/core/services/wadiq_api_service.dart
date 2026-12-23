@@ -171,7 +171,7 @@ class WadiqApiService {
 
       request.bodyBytes = bytes;
 
-      final streamedResponse = await request.send().timeout(const Duration(seconds: 120));
+      final streamedResponse = await request.send().timeout(const Duration(seconds: 180));
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200) {
@@ -230,7 +230,7 @@ class WadiqApiService {
           'category': category,
           'ownerUsername': ownerUsername,
         }),
-      ).timeout(const Duration(seconds: 60));
+      ).timeout(const Duration(seconds: 120));
 
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body) as Map<String, dynamic>;

@@ -82,7 +82,12 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
 
   Future<void> _pickImageFromGallery() async {
     try {
-      final img = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 92);
+      final img = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 1440,
+        maxHeight: 1440,
+      );
       if (img != null) {
         final bytes = await img.readAsBytes();
         if (!mounted) return;
@@ -102,7 +107,12 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
 
   Future<void> _takePhotoWithCamera() async {
     try {
-      final img = await _picker.pickImage(source: ImageSource.camera, imageQuality: 92);
+      final img = await _picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 80,
+        maxWidth: 1440,
+        maxHeight: 1440,
+      );
       if (img != null) {
         final bytes = await img.readAsBytes();
         if (!mounted) return;

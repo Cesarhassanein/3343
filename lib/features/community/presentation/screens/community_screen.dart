@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/services/auth_service.dart';
@@ -14,11 +17,12 @@ import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
 import '../../../settings/presentation/screens/security_sessions_screen.dart';
 import '../../../feed/presentation/screens/saved_posts_screen.dart';
-import '../../../feed/presentation/screens/post_detail_screen.dart';
 import '../../../shell/presentation/widgets/create_modal_sheet.dart';
 import '../../../creation/presentation/screens/facebook_post_composer_screen.dart';
 import '../../../creation/presentation/screens/tiktok_camera_screen.dart';
 import '../../../creation/presentation/widgets/creation_permission_sheet.dart';
+import '../../../creation/presentation/widgets/friends_picker_sheet.dart';
+import 'story_viewer_screen.dart';
 
 /// "الرئيسية" screen matching the user's exact reference screenshot:
 /// Top [+ 🔔] on right & [=] on left, "منشورات | الريلز" switcher,
@@ -49,6 +53,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
   bool _showTopBar = true;
   double _lastScrollOffset = 0;
   final Set<String> _expandedPostIds = {};
+  final Map<String, int> _heartBurstTriggers = {};
+  static final Map<String, Uint8List> _decodedBytesCache = {};
 
   @override
   void initState() {
@@ -75,6 +81,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Future<void> _loadHomeData() async {
     await StoryService.instance.ensureLoaded();
+    final cached = await PostService.instance.getCachedPostsInstant();
+    if (mounted && cached.isNotEmpty && _posts.isEmpty) {
+      setState(() {
+        _posts = cached;
+        _loadingPosts = false;
+      });
+    }
     final posts = await PostService.instance.fetchPosts();
     if (!mounted) return;
     setState(() {
@@ -150,33 +163,43 @@ class _CommunityScreenState extends State<CommunityScreen> {
       final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
       if (picked == null || !mounted) return;
       final bytes = await picked.readAsBytes();
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('جاري نشر القصة...'),
-          backgroundColor: _captionBoxGreen,
-          duration: Duration(seconds: 2),
-        ),
-      );
-      try {
-        await StoryService.instance.addStory(text: '', imageBytes: bytes);
-        if (!mounted) return;
-        setState(() {});
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('تم نشر القصة بنجاح ✓'),
-            backgroundColor: _brightGreen,
-            duration: Duration(seconds: 2),
+
+      Set<String> selectedMentions = {};
+      if (mounted) {
+        final wantMention = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              backgroundColor: _captionBoxGreen,
+              title: const Text('إشارة إلى أصدقاء (@)؟', style: TextStyle(color: Colors.white, fontSize: 16)),
+              content: const Text('هل تريد ذكر أشخاص في هذه القصة قبل النشر؟', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('نشر مباشرة', style: TextStyle(color: Colors.white70))),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: _brightGreen, foregroundColor: Colors.white),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('إضافة @ذكر'),
+                ),
+              ],
+            ),
           ),
         );
-      } catch (e) {
-        if (!mounted) return;
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text('تعذر نشر القصة: $e'),
-            backgroundColor: const Color(0xFFB91C1C),
-          ),
-        );
+        if (wantMention == true && mounted) {
+          FriendsPickerSheet.show(
+            context,
+            title: 'ذكر أصدقاء في القصة (@)',
+            subtitle: 'اختر الأشخاص لإضافتهم كـ @mention مع نشر القصة',
+            initialSelected: const {},
+            onConfirmed: (pickedUsers) async {
+              selectedMentions = pickedUsers;
+              await _publishImageStory(bytes, selectedMentions.toList(), messenger);
+            },
+          );
+          return;
+        }
       }
+      await _publishImageStory(bytes, selectedMentions.toList(), messenger);
       return;
     }
 
@@ -244,140 +267,53 @@ class _CommunityScreenState extends State<CommunityScreen> {
     }
   }
 
-  void _openStoryViewer(List<StoryModel> stories, int initialIdx) {
-    if (stories.isEmpty) return;
-    int idx = initialIdx.clamp(0, stories.length - 1);
-    final myUsername = AuthService.instance.currentUser.username.toLowerCase();
+  Future<void> _publishImageStory(
+    Uint8List bytes,
+    List<String> mentions,
+    ScaffoldMessengerState messenger,
+  ) async {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('جاري نشر القصة...'),
+        backgroundColor: _captionBoxGreen,
+        duration: Duration(seconds: 2),
+      ),
+    );
+    try {
+      await StoryService.instance.addStory(text: '', imageBytes: bytes, mentions: mentions);
+      if (!mounted) return;
+      setState(() {});
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('تم نشر القصة بنجاح ✓'),
+          backgroundColor: _brightGreen,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('تعذر نشر القصة: $e'),
+          backgroundColor: const Color(0xFFB91C1C),
+        ),
+      );
+    }
+  }
 
+  void _openStoryViewer(List<UserStoryGroup> groups, int initialGroupIdx) {
+    if (groups.isEmpty) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (ctx) => StatefulBuilder(
-          builder: (_, setModalState) {
-            final s = stories[idx];
-            final hasImg = s.mediaUrl != null && s.mediaUrl!.isNotEmpty;
-            final isMine = s.authorUsername.toLowerCase() == myUsername;
-
-            return Directionality(
-              textDirection: TextDirection.rtl,
-              child: Scaffold(
-                backgroundColor: _appBgGreen,
-                body: SafeArea(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapUp: (details) {
-                      final width = MediaQuery.of(ctx).size.width;
-                      if (details.localPosition.dx < width * 0.35) {
-                        if (idx > 0) {
-                          setModalState(() => idx--);
-                        }
-                      } else {
-                        if (idx < stories.length - 1) {
-                          setModalState(() => idx++);
-                        } else {
-                          Navigator.pop(ctx);
-                        }
-                      }
-                    },
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (hasImg)
-                          Center(child: _buildStoryMedia(s.mediaUrl!, fit: BoxFit.contain))
-                        else
-                          Container(
-                            color: _captionBoxGreen,
-                            padding: const EdgeInsets.all(28),
-                            child: Center(
-                              child: Text(
-                                s.text,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold, height: 1.5),
-                              ),
-                            ),
-                          ),
-                        if (hasImg && s.text.isNotEmpty)
-                          Positioned(
-                            bottom: 42,
-                            left: 20,
-                            right: 20,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: _captionBoxGreen.withValues(alpha: 0.85),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Text(
-                                s.text,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(color: Colors.white, fontSize: 14),
-                              ),
-                            ),
-                          ),
-                        Positioned(
-                          top: 8,
-                          left: 12,
-                          right: 12,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Row(
-                                children: List.generate(stories.length, (i) {
-                                  return Expanded(
-                                    child: Container(
-                                      height: 3,
-                                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                                      decoration: BoxDecoration(
-                                        color: i <= idx ? _brightGreen : Colors.white.withValues(alpha: 0.25),
-                                        borderRadius: BorderRadius.circular(2),
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  WadiqAvatar(
-                                    fallbackInitial: s.authorName.isNotEmpty ? s.authorName[0] : 'و',
-                                    avatarUrl: s.authorAvatar,
-                                    radius: 18,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      '@${s.authorUsername}',
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                  if (isMine)
-                                    IconButton(
-                                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.white70),
-                                      onPressed: () async {
-                                        await StoryService.instance.deleteStory(s.id);
-                                        if (ctx.mounted) Navigator.pop(ctx);
-                                        if (mounted) setState(() {});
-                                      },
-                                    ),
-                                  IconButton(
-                                    icon: const Icon(Icons.close_rounded, color: Colors.white),
-                                    onPressed: () => Navigator.pop(ctx),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
+        builder: (_) => StoryViewerScreen(
+          groups: groups,
+          initialGroupIndex: initialGroupIdx,
         ),
       ),
-    );
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   void _openHomeMenu() {
@@ -428,7 +364,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Widget build(BuildContext context) {
     final bool isReels = _selectedSubTab == 1;
     final user = AuthService.instance.currentUser;
-    final allStories = StoryService.instance.getAllActiveStories();
+    final allGroups = StoryService.instance.getVisibleStoryGroups(PostService.instance.followedUsernames);
+    final myClean = user.username.replaceAll('@', '').trim().toLowerCase();
+    final myGroupIdx = allGroups.indexWhere((g) => g.username.toLowerCase() == myClean);
+    final myGroup = myGroupIdx != -1 ? allGroups[myGroupIdx] : null;
+    final otherGroups = allGroups.where((g) => g.username.toLowerCase() != myClean).toList();
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -509,7 +449,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                     child: ListView(
                                       padding: const EdgeInsets.fromLTRB(0, 6, 0, 110),
                                       children: [
-                                        _buildStoriesStrip(user, allStories),
+                                        _buildStoriesStrip(user, myGroup, otherGroups, allGroups),
                                         const SizedBox(height: 8),
                                         Padding(
                                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -532,7 +472,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                             if (i == 0) {
                                               return Padding(
                                                 padding: const EdgeInsets.only(bottom: 8),
-                                                child: _buildStoriesStrip(user, allStories),
+                                                child: _buildStoriesStrip(user, myGroup, otherGroups, allGroups),
                                               );
                                             }
                                             return Padding(
@@ -650,7 +590,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  Widget _buildStoriesStrip(UserModel user, List<StoryModel> allStories) {
+  Widget _buildStoriesStrip(
+    UserModel user,
+    UserStoryGroup? myGroup,
+    List<UserStoryGroup> otherGroups,
+    List<UserStoryGroup> allGroups,
+  ) {
     return SizedBox(
       height: 92,
       child: Directionality(
@@ -660,20 +605,37 @@ class _CommunityScreenState extends State<CommunityScreen> {
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          itemCount: 1 + allStories.length,
+          itemCount: 1 + otherGroups.length,
           itemBuilder: (_, idx) {
-            if (idx == 0) return _buildYourStoryCard(user);
-            final story = allStories[idx - 1];
-            return _buildStoryCard(story, () => _openStoryViewer(allStories, idx - 1));
+            if (idx == 0) {
+              return _buildYourStoryCard(
+                user,
+                myGroup: myGroup,
+                onViewMyStory: () {
+                  if (myGroup != null) {
+                    final gIdx = allGroups.indexOf(myGroup);
+                    _openStoryViewer(allGroups, gIdx == -1 ? 0 : gIdx);
+                  }
+                },
+              );
+            }
+            final group = otherGroups[idx - 1];
+            final gIdx = allGroups.indexOf(group);
+            return _buildStoryGroupCard(group, () => _openStoryViewer(allGroups, gIdx == -1 ? 0 : gIdx));
           },
         ),
       ),
     );
   }
 
-  Widget _buildYourStoryCard(UserModel user) {
+  Widget _buildYourStoryCard(
+    UserModel user, {
+    UserStoryGroup? myGroup,
+    VoidCallback? onViewMyStory,
+  }) {
+    final hasMyStories = myGroup != null && myGroup.stories.isNotEmpty;
     return GestureDetector(
-      onTap: _openQuickStoryComposer,
+      onTap: hasMyStories ? onViewMyStory : _openQuickStoryComposer,
       child: Container(
         width: 68,
         margin: const EdgeInsets.only(right: 14),
@@ -689,7 +651,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   padding: const EdgeInsets.all(2.2),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: _brightGreen, width: 1.8),
+                    border: Border.all(color: _brightGreen, width: hasMyStories ? 2.2 : 1.6),
                   ),
                   child: WadiqAvatar(
                     fallbackInitial: user.fullName.isNotEmpty ? user.fullName[0] : 'و',
@@ -700,26 +662,29 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 Positioned(
                   bottom: -1,
                   right: -1,
-                  child: Container(
-                    width: 21,
-                    height: 21,
-                    decoration: BoxDecoration(
-                      color: _brightGreen,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: _appBgGreen, width: 1.8),
+                  child: GestureDetector(
+                    onTap: _openQuickStoryComposer,
+                    child: Container(
+                      width: 21,
+                      height: 21,
+                      decoration: BoxDecoration(
+                        color: _brightGreen,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: _appBgGreen, width: 1.8),
+                      ),
+                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 14),
                     ),
-                    child: const Icon(Icons.add_rounded, color: Colors.white, size: 14),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            const Text(
-              '+ قصتك',
+            Text(
+              hasMyStories ? 'قصتك (${myGroup.stories.length})' : '+ قصتك',
               textDirection: TextDirection.rtl,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
             ),
           ],
         ),
@@ -727,10 +692,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  Widget _buildStoryCard(StoryModel story, VoidCallback onTap) {
-    final label = story.authorUsername.isNotEmpty
-        ? story.authorUsername
-        : (story.authorName.isNotEmpty ? story.authorName : 'قصة');
+  Widget _buildStoryGroupCard(UserStoryGroup group, VoidCallback onTap) {
+    final latest = group.stories.last;
+    final label = group.username.isNotEmpty
+        ? group.username
+        : (group.displayName.isNotEmpty ? group.displayName : 'قصة');
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -748,19 +714,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 border: Border.all(color: _brightGreen, width: 1.8),
               ),
               child: ClipOval(
-                child: (story.mediaUrl != null && story.mediaUrl!.isNotEmpty)
+                child: (latest.mediaUrl != null && latest.mediaUrl!.isNotEmpty)
                     ? _buildStoryMedia(
-                        story.mediaUrl!,
+                        latest.mediaUrl!,
                         fit: BoxFit.cover,
                         fallback: WadiqAvatar(
-                          fallbackInitial: story.authorName.isNotEmpty ? story.authorName[0] : 'و',
-                          avatarUrl: story.authorAvatar,
+                          fallbackInitial: group.displayName.isNotEmpty ? group.displayName[0] : 'و',
+                          avatarUrl: group.avatarUrl,
                           radius: 26,
                         ),
                       )
                     : WadiqAvatar(
-                        fallbackInitial: story.authorName.isNotEmpty ? story.authorName[0] : 'و',
-                        avatarUrl: story.authorAvatar,
+                        fallbackInitial: group.displayName.isNotEmpty ? group.displayName[0] : 'و',
+                        avatarUrl: group.avatarUrl,
                         radius: 26,
                       ),
               ),
@@ -972,18 +938,18 @@ class _CommunityScreenState extends State<CommunityScreen> {
           bottom: 0,
           child: Center(
             child: ClipRRect(
-              borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+              borderRadius: const BorderRadius.horizontal(left: Radius.circular(26)),
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
                   decoration: BoxDecoration(
-                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(26)),
                     color: Colors.white.withValues(alpha: 0.02),
                     border: Border(
-                      top: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.6),
-                      left: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.6),
-                      bottom: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.6),
+                      top: BorderSide(color: Colors.white.withValues(alpha: 0.20), width: 0.6),
+                      left: BorderSide(color: Colors.white.withValues(alpha: 0.20), width: 0.6),
+                      bottom: BorderSide(color: Colors.white.withValues(alpha: 0.20), width: 0.6),
                     ),
                   ),
                   child: Column(
@@ -996,41 +962,65 @@ class _CommunityScreenState extends State<CommunityScreen> {
                         isActive: post.isLiked,
                         onTap: () => setState(() => PostService.instance.toggleLike(post)),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       _buildFloatingGlassAction(
                         icon: post.isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
                         color: post.isBookmarked ? _brightGreen : Colors.white.withValues(alpha: 0.96),
+                        count: _formatCompactCount(post.bookmarksCount),
                         isActive: post.isBookmarked,
                         onTap: () => setState(() => PostService.instance.toggleBookmark(post)),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       _buildFloatingGlassAction(
                         customPainter: _ExactChatBubblePainter(
                           color: Colors.white.withValues(alpha: 0.96),
                         ),
                         color: Colors.white.withValues(alpha: 0.96),
                         count: _formatCompactCount(post.commentsCount),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
-                          ).then((_) => setState(() {}));
-                        },
+                        onTap: () => _openCommentsSheet(post),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       _buildFloatingGlassAction(
-                        customPainter: _ExactForwardSharePainter(
-                          color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.96),
-                        ),
+                        icon: Icons.repeat_rounded,
                         color: post.isReposted ? _brightGreen : Colors.white.withValues(alpha: 0.96),
                         count: _formatCompactCount(post.repostsCount),
                         isActive: post.isReposted,
-                        onTap: () => setState(() => PostService.instance.toggleRepost(post)),
+                        onTap: () {
+                          setState(() => PostService.instance.toggleRepost(post));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                post.isReposted ? 'تمت إعادة نشر المنشور ✓' : 'تم إلغاء إعادة النشر',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                              ),
+                              backgroundColor: _captionBoxGreen,
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      _buildFloatingGlassAction(
+                        customPainter: _ExactForwardSharePainter(
+                          color: Colors.white.withValues(alpha: 0.96),
+                        ),
+                        color: Colors.white.withValues(alpha: 0.96),
+                        onTap: () => _openShareSheet(post),
                       ),
                     ],
                   ),
                 ),
               ),
+            ),
+          ),
+        ),
+
+        // Smooth Instagram-style double-tap heart burst overlay
+        Positioned.fill(
+          child: IgnorePointer(
+            child: _PostHeartBurstOverlay(
+              triggerCount: _heartBurstTriggers[post.id] ?? 0,
+              color: _brightGreen,
             ),
           ),
         ),
@@ -1073,11 +1063,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: GestureDetector(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
-          ).then((_) => setState(() {}));
+        onDoubleTap: () {
+          setState(() {
+            _heartBurstTriggers[post.id] = (_heartBurstTriggers[post.id] ?? 0) + 1;
+            if (!post.isLiked) {
+              PostService.instance.toggleLike(post);
+            }
+          });
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1251,27 +1243,514 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return '${dt.day} ${months[(dt.month - 1).clamp(0, 11)]}';
   }
 
+  void _openCommentsSheet(PostModel post) {
+    final commentCtrl = TextEditingController();
+    String? replyingToId;
+    String? replyingToAuthor;
+    bool loadedRemote = false;
+    final emojis = ['😂', '😮', '😍', '😢', '👏', '🔥', '🙌', '❤️'];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) {
+          if (!loadedRemote) {
+            loadedRemote = true;
+            WadiqApiService.instance.getPostComments(post.id).then((remote) {
+              if (remote.isNotEmpty && modalCtx.mounted) {
+                setModalState(() {
+                  post.commentsList
+                    ..clear()
+                    ..addAll(remote);
+                  post.commentsCount = remote.length;
+                });
+                if (mounted) setState(() {});
+              }
+            });
+          }
+
+          void submitComment([String? quickEmoji]) {
+            final text = (quickEmoji ?? commentCtrl.text).trim();
+            if (text.isEmpty) return;
+            PostService.instance.addComment(
+              post,
+              text: text,
+              replyToAuthor: replyingToAuthor,
+              parentCommentId: replyingToId,
+            );
+            if (quickEmoji == null) commentCtrl.clear();
+            setModalState(() {
+              replyingToId = null;
+              replyingToAuthor = null;
+            });
+            if (mounted) setState(() {});
+          }
+
+          final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: Container(
+              height: MediaQuery.of(ctx).size.height * 0.72 + bottomInset,
+              padding: EdgeInsets.only(bottom: bottomInset),
+              decoration: const BoxDecoration(
+                color: _appBgGreen,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+              ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'التعليقات (${post.commentsCount})',
+                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
+                  Expanded(
+                    child: post.commentsList.isEmpty
+                        ? Center(
+                            child: Text(
+                              'لا توجد تعليقات بعد. ابدأ المحادثة!',
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 14),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            itemCount: post.commentsList.length,
+                            itemBuilder: (_, i) {
+                              final c = post.commentsList[i];
+                              final author = (c['author'] ?? c['username'] ?? 'مستخدم').toString();
+                              final uname = (c['username'] ?? author).toString();
+                              final avatar = (c['avatarUrl'] ?? c['author_avatar'])?.toString();
+                              final text = (c['text'] ?? '').toString();
+                              final cLikes = (c['likes'] as num?)?.toInt() ?? 0;
+                              final isLiked = c['isLiked'] == true;
+                              final cId = c['id']?.toString() ?? 'c_$i';
+
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    WadiqAvatar(
+                                      fallbackInitial: author.isNotEmpty ? author[0] : 'و',
+                                      avatarUrl: avatar,
+                                      radius: 17,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '@$uname',
+                                            style: const TextStyle(
+                                              color: _brightGreen,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            text,
+                                            style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          GestureDetector(
+                                            onTap: () {
+                                              setModalState(() {
+                                                replyingToId = cId;
+                                                replyingToAuthor = uname;
+                                              });
+                                            },
+                                            child: Text(
+                                              'رد',
+                                              style: TextStyle(
+                                                color: Colors.white.withValues(alpha: 0.55),
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    GestureDetector(
+                                      onTap: () {
+                                        setModalState(() {
+                                          c['isLiked'] = !isLiked;
+                                          c['likes'] = (cLikes + (!isLiked ? 1 : -1)).clamp(0, 999999);
+                                        });
+                                      },
+                                      child: Column(
+                                        children: [
+                                          Icon(
+                                            isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                            color: isLiked ? _brightGreen : Colors.white54,
+                                            size: 17,
+                                          ),
+                                          if (cLikes > 0)
+                                            Text(
+                                              '$cLikes',
+                                              style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  if (replyingToAuthor != null)
+                    Container(
+                      color: _captionBoxGreen,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      child: Row(
+                        children: [
+                          Text(
+                            'الرد على @$replyingToAuthor',
+                            style: const TextStyle(color: _brightGreen, fontSize: 12),
+                          ),
+                          const Spacer(),
+                          GestureDetector(
+                            onTap: () => setModalState(() {
+                              replyingToAuthor = null;
+                              replyingToId = null;
+                            }),
+                            child: const Icon(Icons.close, color: Colors.white60, size: 16),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Container(
+                    color: _captionBoxGreen,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: emojis.map((em) {
+                          return GestureDetector(
+                            onTap: () => submitComment(em),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 9),
+                              child: Text(em, style: const TextStyle(fontSize: 22)),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    color: _captionBoxGreen,
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+                    child: SafeArea(
+                      top: false,
+                      child: Row(
+                        children: [
+                          WadiqAvatar(
+                            fallbackInitial: AuthService.instance.currentUser.fullName.isNotEmpty
+                                ? AuthService.instance.currentUser.fullName[0]
+                                : 'و',
+                            avatarUrl: AuthService.instance.currentUser.avatarUrl,
+                            radius: 17,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              decoration: BoxDecoration(
+                                color: _appBgGreen,
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(color: _brightGreen.withValues(alpha: 0.35)),
+                              ),
+                              child: TextField(
+                                controller: commentCtrl,
+                                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (_) => submitComment(),
+                                decoration: InputDecoration(
+                                  hintText: 'انضم إلى المحادثة...',
+                                  hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13),
+                                  border: InputBorder.none,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            onTap: () => submitComment(),
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: const BoxDecoration(
+                                color: _brightGreen,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 20),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openShareSheet(PostModel post) {
+    final shareUrl = 'https://3343-rosy.vercel.app/post/${post.id}';
+    final shareText = '${post.content.trim()}\n\n$shareUrl'.trim();
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: _captionBoxGreen,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'مشاركة المنشور',
+                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 14),
+                ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: _appBgGreen,
+                    child: Icon(Icons.link_rounded, color: _brightGreen),
+                  ),
+                  title: const Text('نسخ رابط المنشور', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: shareUrl));
+                    Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('تم نسخ رابط المنشور ✓'),
+                        backgroundColor: _brightGreen,
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: _appBgGreen,
+                    child: Icon(Icons.copy_all_rounded, color: _brightGreen),
+                  ),
+                  title: const Text('نسخ نص المنشور والرابط', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: shareText));
+                    Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('تم نسخ المحتوى ✓'),
+                        backgroundColor: _brightGreen,
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: _appBgGreen,
+                    child: Icon(Icons.repeat_rounded, color: _brightGreen),
+                  ),
+                  title: const Text('إعادة نشر في حسابك', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    if (!post.isReposted) {
+                      setState(() => PostService.instance.toggleRepost(post));
+                    }
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('تمت إعادة نشر المنشور ✓'),
+                        backgroundColor: _brightGreen,
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCardMedia(String url, {bool naturalWidth = false}) {
     final fit = naturalWidth ? BoxFit.fitWidth : BoxFit.cover;
     if (url.startsWith('data:image')) {
       try {
-        final comma = url.indexOf(',');
-        final bytes = base64Decode(comma != -1 ? url.substring(comma + 1) : url);
+        Uint8List? bytes = _decodedBytesCache[url];
+        if (bytes == null) {
+          final comma = url.indexOf(',');
+          bytes = base64Decode(comma != -1 ? url.substring(comma + 1) : url);
+          _decodedBytesCache[url] = bytes;
+        }
         return Image.memory(
           bytes,
+          key: ValueKey('mem_${url.hashCode}'),
           width: double.infinity,
           fit: fit,
+          gaplessPlayback: true,
         );
       } catch (_) {}
     }
     final displayUrl = url.startsWith('/api/') || !url.startsWith('http')
         ? WadiqApiService.instance.getMediaUrl(url)
         : url;
-    return Image.network(
-      displayUrl,
+    return CachedNetworkImage(
+      key: ValueKey('net_$displayUrl'),
+      imageUrl: displayUrl,
       width: double.infinity,
       fit: fit,
-      errorBuilder: (_, __, ___) => Container(height: 240, color: _captionBoxGreen),
+      memCacheWidth: 1080,
+      fadeInDuration: const Duration(milliseconds: 120),
+      placeholder: (_, __) => Container(
+        height: 240,
+        color: _captionBoxGreen,
+        child: const Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2, color: _brightGreen),
+          ),
+        ),
+      ),
+      errorWidget: (_, __, ___) => Container(height: 240, color: _captionBoxGreen),
+    );
+  }
+}
+
+class _PostHeartBurstOverlay extends StatefulWidget {
+  final int triggerCount;
+  final Color color;
+
+  const _PostHeartBurstOverlay({
+    required this.triggerCount,
+    required this.color,
+  });
+
+  @override
+  State<_PostHeartBurstOverlay> createState() => _PostHeartBurstOverlayState();
+}
+
+class _PostHeartBurstOverlayState extends State<_PostHeartBurstOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _scale;
+  late final Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+    _scale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 0.4, end: 1.25).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 45,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.25, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 25,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 1.15).chain(CurveTween(curve: Curves.easeOut)),
+        weight: 30,
+      ),
+    ]).animate(_ctrl);
+    _opacity = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 18),
+      TweenSequenceItem(tween: ConstantTween(1.0), weight: 47),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 35),
+    ]).animate(_ctrl);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PostHeartBurstOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.triggerCount > oldWidget.triggerCount) {
+      _ctrl.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, __) {
+        if (!_ctrl.isAnimating && _ctrl.value == 0.0) {
+          return const SizedBox.shrink();
+        }
+        return Opacity(
+          opacity: _opacity.value,
+          child: Transform.scale(
+            scale: _scale.value,
+            child: Center(
+              child: Icon(
+                Icons.favorite_rounded,
+                color: widget.color,
+                size: 92,
+                shadows: const [
+                  Shadow(color: Colors.black45, blurRadius: 18),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
