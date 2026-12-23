@@ -405,44 +405,64 @@ class PostService {
   Future<List<PostModel>> fetchPosts() async {
     await _loadPreferences();
 
+    List<PostModel> serverPosts = [];
+    try {
+      final srvList = await WadiqApiService.instance.fetchPostsFromServer();
+      if (srvList.isNotEmpty) {
+        serverPosts = srvList.map((m) => PostModel.fromMap(m)).toList();
+      }
+    } catch (_) {}
+
     final client = SupabaseConfig.client;
-    if (client != null) {
+    if (serverPosts.isEmpty && client != null) {
       try {
         final res = await client
             .from('posts')
             .select('*')
             .order('created_at', ascending: false);
 
-        final list = (res as List<dynamic>)
+        serverPosts = (res as List<dynamic>)
             .map((item) => PostModel.fromMap(item as Map<String, dynamic>))
             .toList();
+      } catch (e) {
+        debugPrint('Error fetching posts from Supabase: $e');
+      }
+    }
 
-        if (list.isNotEmpty) {
-          final Map<String, PostModel> merged = {};
-          for (var p in _localPosts) {
-            merged[p.id] = p;
+    if (serverPosts.isNotEmpty) {
+      try {
+        final Map<String, PostModel> merged = {};
+        for (var p in _localPosts) {
+          merged[p.id] = p;
+        }
+        for (var p in serverPosts) {
+          merged[p.id] = p;
+        }
+        final combined = merged.values.toList();
+        combined.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        final me = AuthService.instance.currentUser;
+        for (var p in combined) {
+          if ((p.authorAvatar == null || p.authorAvatar!.isEmpty) &&
+              p.authorUsername.toLowerCase() == me.username.toLowerCase() &&
+              me.avatarUrl != null &&
+              me.avatarUrl!.isNotEmpty) {
+            p.authorAvatar = me.avatarUrl;
           }
-          for (var p in list) {
-            merged[p.id] = p;
+          p.isLiked = _likedPostIds.contains(p.id);
+          p.isBookmarked = _bookmarkedPostIds.contains(p.id);
+          p.isFollowedPost = _followedPostIds.contains(p.id);
+          p.isReposted = _repostedPostIds.contains(p.id);
+
+          // Apply authoritative local overrides for like/repost counters
+          if (_postLikesCountOverrides.containsKey(p.id)) {
+            p.likesCount = _postLikesCountOverrides[p.id]!;
+          } else if (p.isLiked && p.likesCount == 0) {
+            p.likesCount = 1;
           }
-          final combined = merged.values.toList();
-          combined.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-          for (var p in combined) {
-            p.isLiked = _likedPostIds.contains(p.id);
-            p.isBookmarked = _bookmarkedPostIds.contains(p.id);
-            p.isFollowedPost = _followedPostIds.contains(p.id);
-            p.isReposted = _repostedPostIds.contains(p.id);
 
-            // Apply authoritative local overrides for like/repost counters
-            if (_postLikesCountOverrides.containsKey(p.id)) {
-              p.likesCount = _postLikesCountOverrides[p.id]!;
-            } else if (p.isLiked && p.likesCount == 0) {
-              p.likesCount = 1;
-            }
-
-            if (_postRepostsCountOverrides.containsKey(p.id)) {
-              p.repostsCount = _postRepostsCountOverrides[p.id]!;
-            } else if (p.isReposted && p.repostsCount == 0) {
+          if (_postRepostsCountOverrides.containsKey(p.id)) {
+            p.repostsCount = _postRepostsCountOverrides[p.id]!;
+          } else if (p.isReposted && p.repostsCount == 0) {
               p.repostsCount = 1;
             }
 
@@ -482,7 +502,7 @@ class PostService {
               .toSet()
               .toList();
 
-          if (missingAuthors.isNotEmpty) {
+          if (missingAuthors.isNotEmpty && client != null) {
             try {
               final profilesRes = await client
                   .from('profiles')
@@ -518,7 +538,6 @@ class PostService {
             prefs.setString(_cachedFeedKey, jsonEncode(_cachedFeedPosts.take(25).map((e) => e.toMap()).toList()));
           }).catchError((_) {});
           return visible;
-        }
       } catch (e) {
         debugPrint('Error fetching posts from Supabase: $e');
       }
@@ -608,29 +627,40 @@ class PostService {
       expiresAt: expires,
     );
 
-    final client = SupabaseConfig.client;
-    if (client != null) {
-      try {
-        final uuidRegex = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
-        final payload = <String, dynamic>{
-          if (uuidRegex.hasMatch(user.id)) 'author_id': user.id,
-          'author_name': user.fullName,
-          'author_username': user.username,
-          'author_avatar': user.avatarUrl,
-          'content': content,
-          'media_urls': mediaUrls,
-          'poll_question': pollQuestion,
-          'poll_options': pollOptions,
-          'created_at': now.toIso8601String(),
-          'expires_at': expires.toIso8601String(),
-        };
-        await client.from('posts').insert(payload);
-      } catch (e) {
-        debugPrint('Error inserting post to Supabase (saving locally): $e');
+    PostModel savedPost = newPost;
+    final serverPost = await WadiqApiService.instance.createPostOnServer(
+      content: content,
+      mediaUrls: mediaUrls,
+      pollQuestion: pollQuestion,
+      pollOptions: pollOptions,
+    );
+    if (serverPost != null) {
+      savedPost = PostModel.fromMap(serverPost);
+    } else {
+      final client = SupabaseConfig.client;
+      if (client != null) {
+        try {
+          final uuidRegex = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+          final payload = <String, dynamic>{
+            if (uuidRegex.hasMatch(user.id)) 'author_id': user.id,
+            'author_name': user.fullName,
+            'author_username': user.username,
+            'author_avatar': user.avatarUrl,
+            'content': content,
+            'media_urls': mediaUrls,
+            'poll_question': pollQuestion,
+            'poll_options': pollOptions,
+            'created_at': now.toIso8601String(),
+            'expires_at': expires.toIso8601String(),
+          };
+          await client.from('posts').insert(payload);
+        } catch (e) {
+          debugPrint('Error inserting post to Supabase (saving locally): $e');
+        }
       }
     }
 
-    _localPosts.insert(0, newPost);
+    _localPosts.insert(0, savedPost);
     try {
       final prefs = await SharedPreferences.getInstance();
       final serialized = _localPosts.take(40).map((p) => {

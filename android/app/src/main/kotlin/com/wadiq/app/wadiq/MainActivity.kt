@@ -1,6 +1,10 @@
 package com.wadiq.app.wadiq
 
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
@@ -18,6 +22,7 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val INSTALLER_CHANNEL = "com.wadiq.app/installer"
     private val SECURITY_CHANNEL = "com.wadiq.app/security"
+    private val NOTIF_CHANNEL = "com.wadiq.app/notifications"
     private var securityMethodChannel: MethodChannel? = null
     private var secureEnabled: Boolean = false
     private var screenCaptureCallback: Any? = null
@@ -109,6 +114,17 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIF_CHANNEL).setMethodCallHandler { call, result ->
+            if (call.method == "showNotification") {
+                val title = call.argument<String>("title") ?: "ودق"
+                val body = call.argument<String>("body") ?: ""
+                showNativeNotification(title, body)
+                result.success(true)
+            } else {
+                result.notImplemented()
+            }
+        }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, INSTALLER_CHANNEL).setMethodCallHandler { call, result ->
             if (call.method == "installApk") {
                 val filePath = call.argument<String>("filePath")
@@ -141,5 +157,32 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+    }
+
+    private fun showNativeNotification(title: String, body: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val channelId = "wadiq_messages_channel"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val ch = NotificationChannel(channelId, "رسائل وإشعارات ودق", NotificationManager.IMPORTANCE_HIGH)
+                nm.createNotificationChannel(ch)
+            }
+            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+            val pi = if (launchIntent != null) {
+                PendingIntent.getActivity(this, 0, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            } else null
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, channelId)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+            builder.setContentTitle(title)
+                .setContentText(body)
+                .setSmallIcon(applicationInfo.icon)
+                .setAutoCancel(true)
+            if (pi != null) builder.setContentIntent(pi)
+            nm.notify((System.currentTimeMillis() % 100000).toInt(), builder.build())
+        } catch (_: Exception) {}
     }
 }

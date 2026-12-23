@@ -8,6 +8,7 @@ import 'core/services/chat_settings_service.dart';
 import 'core/services/reels_settings_service.dart';
 import 'core/services/screen_security_service.dart';
 import 'core/services/feature_flag_service.dart';
+import 'core/services/deep_link_service.dart';
 import 'core/utils/picker_initializer.dart';
 import 'features/shell/presentation/screens/main_shell_screen.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
@@ -23,6 +24,7 @@ void main() async {
   await ReelsSettingsService.instance.init();
   await ScreenSecurityService.instance.init();
   FeatureFlagService.instance.refresh();
+  DeepLinkService.instance.init();
   runApp(const WadiqApp());
 }
 
@@ -32,6 +34,7 @@ class WadiqApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: DeepLinkService.navigatorKey,
       title: 'ودق - Wadiq',
       debugShowCheckedModeBanner: false,
       theme: WadiqTheme.darkTheme,

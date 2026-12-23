@@ -72,7 +72,7 @@ class AuthService {
           username: 'wadiq_user',
           fullName: 'طالب جامعي',
           role: 'طالب',
-          bio: 'طالب مسجل في منصة ودق الأكاديمية 🎓',
+          bio: '',
         );
   }
 
@@ -216,7 +216,7 @@ class AuthService {
         username: cleanUsername,
         fullName: fullName.isNotEmpty ? fullName : cleanUsername,
         role: 'طالب',
-        bio: 'طالب مسجل في منصة ودق الأكاديمية 🎓',
+        bio: '',
         avatarUrl: avatarUrl,
       );
 
@@ -240,6 +240,31 @@ class AuthService {
         payload: {'id': supaUser.id, 'email': email, 'provider': supaUser.appMetadata['provider']},
       );
     }
+
+    // Sync OAuth user with Wadiq Node.js backend to obtain JWT access & refresh tokens
+    // so messaging, channels, groups, uploads, and notifications work identically to native users.
+    try {
+      final syncRes = await WadiqApiService.instance.syncOAuthUser(
+        supabaseId: _currentUser!.id,
+        username: _currentUser!.username,
+        fullName: _currentUser!.fullName,
+        email: email,
+        avatarUrl: _currentUser!.avatarUrl,
+      );
+      if (syncRes['success'] == true && syncRes['user'] is Map) {
+        final srvUser = Map<String, dynamic>.from(syncRes['user'] as Map);
+        _currentUser = UserModel(
+          id: srvUser['id']?.toString() ?? _currentUser!.id,
+          username: srvUser['username']?.toString() ?? _currentUser!.username,
+          fullName: srvUser['fullName']?.toString() ?? _currentUser!.fullName,
+          role: srvUser['role']?.toString() ?? _currentUser!.role,
+          bio: srvUser['bio']?.toString() ?? _currentUser!.bio,
+          avatarUrl: (srvUser['avatarUrl']?.toString().isNotEmpty == true)
+              ? srvUser['avatarUrl'].toString()
+              : _currentUser!.avatarUrl,
+        );
+      }
+    } catch (_) {}
 
     await _persistSession();
     authVersion.value++;
@@ -431,7 +456,7 @@ class AuthService {
     }
 
     String userId = 'user_${DateTime.now().millisecondsSinceEpoch}';
-    final userBio = 'طالب مسجل في منصة ودق الأكاديمية 🎓';
+    const userBio = '';
 
     // 1. Save in Backend Auth Store (authoritative UUID + scrypt password hashing + Supabase profile & credentials)
     try {

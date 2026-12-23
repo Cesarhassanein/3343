@@ -306,6 +306,20 @@ class ConversationSummary {
   String? description;
   bool isMuted;
   int unreadCount;
+  bool isPublic;
+  bool welcomeEnabled;
+  String? welcomeMessage;
+  bool reactionsEnabled;
+  String? linkedGroupId;
+  String? linkedGroupName;
+  int slowModeSeconds;
+  bool allowMedia;
+  bool allowLinks;
+  String? pinnedMessageId;
+  String? pinnedMessageText;
+  int disappearingSeconds;
+  List<Map<String, dynamic>> inviteLinks;
+  List<String> topics;
 
   ConversationSummary({
     required this.id,
@@ -324,11 +338,27 @@ class ConversationSummary {
     this.description,
     this.isMuted = false,
     this.unreadCount = 0,
+    this.isPublic = true,
+    this.welcomeEnabled = false,
+    this.welcomeMessage,
+    this.reactionsEnabled = true,
+    this.linkedGroupId,
+    this.linkedGroupName,
+    this.slowModeSeconds = 0,
+    this.allowMedia = true,
+    this.allowLinks = true,
+    this.pinnedMessageId,
+    this.pinnedMessageText,
+    this.disappearingSeconds = 0,
+    List<Map<String, dynamic>>? inviteLinks,
+    List<String>? topics,
   })  : ownerUsername = ownerUsername ?? username,
         adminUsernames = adminUsernames ?? [],
         memberUsernames = memberUsernames ?? [],
         bannedUsernames = bannedUsernames ?? [],
-        restrictedUsernames = restrictedUsernames ?? [];
+        restrictedUsernames = restrictedUsernames ?? [],
+        inviteLinks = inviteLinks ?? [],
+        topics = topics ?? [];
 
   bool canUserPost(String currentUsername) {
     if (!isChannel) return true; // Direct & Groups allow members to post
@@ -355,6 +385,20 @@ class ConversationSummary {
       'description': description,
       'is_muted': isMuted,
       'unread_count': unreadCount,
+      'is_public': isPublic,
+      'welcome_enabled': welcomeEnabled,
+      'welcome_message': welcomeMessage,
+      'reactions_enabled': reactionsEnabled,
+      'linked_group_id': linkedGroupId,
+      'linked_group_name': linkedGroupName,
+      'slow_mode_seconds': slowModeSeconds,
+      'allow_media': allowMedia,
+      'allow_links': allowLinks,
+      'pinned_message_id': pinnedMessageId,
+      'pinned_message_text': pinnedMessageText,
+      'disappearing_seconds': disappearingSeconds,
+      'invite_links': inviteLinks,
+      'topics': topics,
     };
   }
 
@@ -376,6 +420,23 @@ class ConversationSummary {
       description: map['description']?.toString(),
       isMuted: map['is_muted'] == true,
       unreadCount: (map['unread_count'] as num?)?.toInt() ?? 0,
+      isPublic: map['is_public'] != false,
+      welcomeEnabled: map['welcome_enabled'] == true,
+      welcomeMessage: map['welcome_message']?.toString(),
+      reactionsEnabled: map['reactions_enabled'] != false,
+      linkedGroupId: map['linked_group_id']?.toString(),
+      linkedGroupName: map['linked_group_name']?.toString(),
+      slowModeSeconds: (map['slow_mode_seconds'] as num?)?.toInt() ?? 0,
+      allowMedia: map['allow_media'] != false,
+      allowLinks: map['allow_links'] != false,
+      pinnedMessageId: map['pinned_message_id']?.toString(),
+      pinnedMessageText: map['pinned_message_text']?.toString(),
+      disappearingSeconds: (map['disappearing_seconds'] as num?)?.toInt() ?? 0,
+      inviteLinks: (map['invite_links'] as List<dynamic>? ?? [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList(),
+      topics: (map['topics'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
     );
   }
 }
@@ -486,6 +547,92 @@ class ChatService {
     } catch (e) {
       debugPrint('Error loading messages from storage: $e');
     }
+  }
+
+  Future<ConversationSummary> createOrOpenConversationAsync({
+    required String name,
+    required String username,
+    bool isChannel = false,
+    bool isGroup = false,
+    String? description,
+    String? avatarUrl,
+  }) async {
+    createOrOpenConversation(
+      name: name,
+      username: username,
+      isChannel: isChannel,
+      isGroup: isGroup,
+      description: description,
+      avatarUrl: avatarUrl,
+    );
+    final cleanUsername = _norm(username);
+    final myUsername = _norm(AuthService.instance.currentUser.username);
+    final convId = isChannel
+        ? 'channel_$cleanUsername'
+        : isGroup
+            ? 'group_$cleanUsername'
+            : directConvId(myUsername, cleanUsername);
+    final conv = getConversationById(convId)!;
+    await WadiqApiService.instance.saveUserChatToBackend(conv.toMap());
+    return conv;
+  }
+
+  Future<bool> updateConversationDetailsAsync({
+    required String id,
+    String? name,
+    String? username,
+    String? description,
+    String? avatarUrl,
+    List<String>? adminUsernames,
+    List<String>? memberUsernames,
+    List<String>? bannedUsernames,
+    List<String>? restrictedUsernames,
+    bool? isPublic,
+    bool? welcomeEnabled,
+    String? welcomeMessage,
+    bool? reactionsEnabled,
+    String? linkedGroupId,
+    String? linkedGroupName,
+    int? slowModeSeconds,
+    bool? allowMedia,
+    bool? allowLinks,
+    int? disappearingSeconds,
+    List<Map<String, dynamic>>? inviteLinks,
+    List<String>? topics,
+  }) async {
+    final conv = getConversationById(id);
+    if (conv == null) return false;
+    if (name != null && name.trim().isNotEmpty) conv.name = name.trim();
+    if (username != null && username.trim().isNotEmpty) conv.username = _norm(username);
+    if (description != null) conv.description = description.trim();
+    if (avatarUrl != null) conv.avatarUrl = avatarUrl;
+    if (adminUsernames != null) conv.adminUsernames = List.from(adminUsernames);
+    if (memberUsernames != null) conv.memberUsernames = List.from(memberUsernames);
+    if (bannedUsernames != null) conv.bannedUsernames = List.from(bannedUsernames);
+    if (restrictedUsernames != null) conv.restrictedUsernames = List.from(restrictedUsernames);
+    if (isPublic != null) conv.isPublic = isPublic;
+    if (welcomeEnabled != null) conv.welcomeEnabled = welcomeEnabled;
+    if (welcomeMessage != null) conv.welcomeMessage = welcomeMessage;
+    if (reactionsEnabled != null) conv.reactionsEnabled = reactionsEnabled;
+    if (linkedGroupId != null) conv.linkedGroupId = linkedGroupId;
+    if (linkedGroupName != null) conv.linkedGroupName = linkedGroupName;
+    if (slowModeSeconds != null) conv.slowModeSeconds = slowModeSeconds;
+    if (allowMedia != null) conv.allowMedia = allowMedia;
+    if (allowLinks != null) conv.allowLinks = allowLinks;
+    if (disappearingSeconds != null) conv.disappearingSeconds = disappearingSeconds;
+    if (inviteLinks != null) conv.inviteLinks = List.from(inviteLinks);
+    if (topics != null) conv.topics = List.from(topics);
+
+    await _persistConversations();
+    final ok = await WadiqApiService.instance.saveUserChatToBackend(conv.toMap());
+    final actor = _norm(AuthService.instance.currentUser.username);
+    WadiqApiService.instance.logTelegramEvent(
+      channelKey: TelegramStorageChannels.channelsGroupsAdminSettings,
+      summary: 'تحديث إعدادات القناة/المجموعة: ${conv.name}',
+      actor: actor,
+      payload: conv.toMap(),
+    );
+    return ok;
   }
 
   void createOrOpenConversation({
@@ -631,6 +778,9 @@ class ChatService {
       (c.name.toLowerCase().contains(clean) || c.username.toLowerCase().contains(clean))
     ).toList();
   }
+
+  List<MessageModel> getCachedMessages(String conversationId) =>
+      List<MessageModel>.from(_messagesByConv[conversationId] ?? []);
 
   ConversationSummary? getConversationById(String conversationId) {
     final idx = _conversations.indexWhere((c) => c.id == conversationId);
@@ -946,28 +1096,29 @@ class ChatService {
       old.lastMessage = content.trim().isNotEmpty ? content.trim() : (mediaType == 'image' ? '📷 صورة' : 'مرفق');
       old.time = timeStr;
       _persistConversations();
-      await WadiqApiService.instance.saveUserChatToBackend(old.toMap());
     }
     final bool backendSaved = await WadiqApiService.instance.saveChatMessageToBackend(newMsg.toMap());
     bool supabaseSaved = false;
 
-    final client = SupabaseConfig.client;
-    if (client != null) {
-      try {
-        final contentToSave = (mediaUrl != null && mediaUrl.isNotEmpty)
-            ? '$content [MEDIA: $mediaUrl]'
-            : content.trim();
+    if (!backendSaved) {
+      final client = SupabaseConfig.client;
+      if (client != null) {
+        try {
+          final contentToSave = (mediaUrl != null && mediaUrl.isNotEmpty)
+              ? '$content [MEDIA: $mediaUrl]'
+              : content.trim();
 
-        await client.from('messages').insert({
-          'conversation_id': conversationId,
-          'sender_username': currentUsername,
-          'recipient_username': cleanRecipient,
-          'content': contentToSave,
-          'created_at': now.toIso8601String(),
-        });
-        supabaseSaved = true;
-      } catch (e) {
-        debugPrint('Error saving message to Supabase: $e');
+          await client.from('messages').insert({
+            'conversation_id': conversationId,
+            'sender_username': currentUsername,
+            'recipient_username': cleanRecipient,
+            'content': contentToSave,
+            'created_at': now.toIso8601String(),
+          });
+          supabaseSaved = true;
+        } catch (e) {
+          debugPrint('Error saving message to Supabase: $e');
+        }
       }
     }
 
@@ -1203,9 +1354,15 @@ class ChatService {
   Future<bool> editMessage(String conversationId, String messageId, String newContent) async {
     final clean = newContent.trim();
     if (clean.isEmpty) return false;
+    final list = _messagesByConv[conversationId];
+    if (list != null) {
+      final idx = list.indexWhere((m) => m.id == messageId);
+      if (idx != -1 && !list[idx].isMe) {
+        return false; // Strictly forbid editing other users' messages
+      }
+    }
     final ok = await WadiqApiService.instance.editChatMessageOnBackend(conversationId, messageId, clean);
     if (!ok) return false;
-    final list = _messagesByConv[conversationId];
     if (list != null) {
       final idx = list.indexWhere((m) => m.id == messageId);
       if (idx != -1) {
@@ -1235,15 +1392,16 @@ class ChatService {
   }
 
   void updateMessageReactions(String conversationId, String messageId, String emoji, bool add) {
+    final myUser = _norm(AuthService.instance.currentUser.username);
     final list = _messagesByConv[conversationId];
     if (list != null) {
       final idx = list.indexWhere((m) => m.id == messageId);
       if (idx != -1) {
         final currentReactions = List<String>.from(list[idx].reactions);
+        // Enforce 1 reaction per user: remove any prior reaction from this user
+        currentReactions.removeWhere((r) => r.contains('|') && r.split('|')[1] == myUser);
         if (add) {
-          currentReactions.add(emoji);
-        } else {
-          currentReactions.remove(emoji);
+          currentReactions.add('$emoji|$myUser');
         }
         list[idx] = list[idx].copyWith(reactions: currentReactions);
         _persistMessages(conversationId);
@@ -1271,6 +1429,8 @@ class ChatService {
   void _triggerWebNotification(String sender, String text) {
     if (kIsWeb) {
       triggerWebBrowserNotification(sender, text);
+    } else {
+      NotificationService.instance.showLocalDeviceNotification('رسالة من @$sender', text);
     }
   }
 

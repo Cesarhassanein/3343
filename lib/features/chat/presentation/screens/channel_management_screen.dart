@@ -42,6 +42,7 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
   bool _requireJoinApproval = false;
   bool _signMessages = true;
   bool _enableReactions = true;
+  bool _welcomeMsgEnabled = false;
   List<String> _allowedReactions = ['👍', '❤️', '🔥', '👏', '🎓', '🎉', '💡'];
   String? _linkedDiscussionGroupName;
 
@@ -78,32 +79,41 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
   @override
   void initState() {
     super.initState();
-    _avatarUrl = widget.avatarUrl;
-    _nameController = TextEditingController(text: widget.title);
-    _bioController = TextEditingController(text: widget.description ?? 'قناة تعليمية وأكاديمية رسمية في منصة ودق');
-    _usernameController = TextEditingController(text: widget.username ?? widget.title.replaceAll(' ', '_').toLowerCase());
-    _welcomeMsgController = TextEditingController(text: 'أهلاً وسهلاً بك في فضاء ${widget.title} الأكاديمي! نتمنى لك تجربة علمية مميزة 🎓✨');
+    final conv = ChatService.instance.getConversationById(widget.conversationId);
+    _avatarUrl = conv?.avatarUrl ?? widget.avatarUrl;
+    _nameController = TextEditingController(text: conv?.name ?? widget.title);
+    _bioController = TextEditingController(text: conv?.description ?? widget.description ?? '');
+    _usernameController = TextEditingController(
+      text: conv?.username ?? widget.username ?? widget.title.replaceAll(' ', '_').toLowerCase(),
+    );
+    _isPublic = conv?.isPublic ?? true;
+    _welcomeMsgEnabled = conv?.welcomeEnabled ?? false;
+    _welcomeMsgController = TextEditingController(
+      text: (conv?.welcomeMessage != null && conv!.welcomeMessage!.isNotEmpty)
+          ? conv.welcomeMessage!
+          : 'أهلاً وسهلاً بك في ${conv?.name ?? widget.title}!',
+    );
+    _enableReactions = conv?.reactionsEnabled ?? true;
+    _linkedDiscussionGroupName = conv?.linkedGroupName;
+    _slowModeSeconds = conv?.slowModeSeconds ?? 0;
+    _mediaPermissions['الصور'] = conv?.allowMedia ?? true;
+    _mediaPermissions['الملفات'] = conv?.allowMedia ?? true;
+    _mediaPermissions['الروابط'] = conv?.allowLinks ?? true;
 
-    // Generate random 17-20 char hash link like Telegram
     _privateInviteHash = _generateTelegramHash();
-
-    _initSampleData();
+    _loadRealData(conv);
   }
 
-  String _generateTelegramHash() {
-    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    final rand = Random();
-    final length = 18;
-    final hash = List.generate(length, (index) => chars[rand.nextInt(chars.length)]).join();
-    return "https://wadiq.app/join/t_${hash}";
-  }
-
-  void _initSampleData() {
+  void _loadRealData(ConversationSummary? conv) {
     final myUser = AuthService.instance.currentUser.username.replaceAll('@', '');
+    final owner = (conv?.ownerUsername ?? myUser).replaceAll('@', '');
+
     _admins = [
       {
-        'username': myUser,
-        'name': 'المالك (${AuthService.instance.currentUser.fullName})',
+        'username': owner,
+        'name': owner.toLowerCase() == myUser.toLowerCase()
+            ? 'المالك (${AuthService.instance.currentUser.fullName})'
+            : 'المالك (@$owner)',
         'isOwner': true,
         'perms': {
           'change_info': true,
@@ -115,44 +125,41 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
           'restrict_users': true,
         }
       },
-      {
-        'username': 'ahmed_cs',
-        'name': 'أحمد علي (مشرف أكاديمي)',
-        'isOwner': false,
-        'perms': {
-          'change_info': true,
-          'manage_messages': true,
-          'welcome_msg': true,
-          'invite_users': true,
-          'add_admins': false,
-          'ban_users': true,
-          'restrict_users': true,
-        }
-      },
+      if (conv != null)
+        ...conv.adminUsernames
+            .where((a) => a.toLowerCase() != owner.toLowerCase())
+            .map((a) => {
+                  'username': a,
+                  'name': '@$a',
+                  'isOwner': false,
+                  'perms': {
+                    'change_info': true,
+                    'manage_messages': true,
+                    'welcome_msg': true,
+                    'invite_users': true,
+                    'add_admins': false,
+                    'ban_users': true,
+                    'restrict_users': true,
+                  }
+                }),
     ];
 
-    _members = [
-      {'username': 'zainab_99', 'name': 'زينب الرافدين', 'role': 'طالب'},
-      {'username': 'mustafa_iq', 'name': 'مصطفى العبيدي', 'role': 'طالب'},
-      {'username': 'sara_it', 'name': 'سارة كريم', 'role': 'طالبة'},
-      {'username': 'omar_eng', 'name': 'عمر التميمي', 'role': 'طالب'},
-      {'username': 'fatima_bio', 'name': 'فاطمة جواد', 'role': 'طالبة'},
-    ];
+    _members = conv != null
+        ? conv.memberUsernames
+            .where((m) => m.isNotEmpty)
+            .map((m) => {'username': m, 'name': '@$m', 'role': 'عضو'})
+            .toList()
+        : [{'username': myUser, 'name': AuthService.instance.currentUser.fullName, 'role': 'المالك'}];
 
-    _bannedUsers = [
-      {'username': 'spammer_bot', 'name': 'حساب مشبوه تم حظره', 'date': 'منذ يومين'},
-    ];
+    _bannedUsers = conv != null
+        ? conv.bannedUsernames.map((b) => {'username': b, 'name': '@$b', 'date': 'محظور'}).toList()
+        : [];
 
-    _restrictedUsers = [
-      {'username': 'ali_warned', 'name': 'علي خليل (مقيد من إرسال الوسائط)', 'date': 'منذ 3 ساعات'},
-    ];
+    _restrictedUsers = conv != null
+        ? conv.restrictedUsernames.map((r) => {'username': r, 'name': '@$r', 'date': 'مقيد'}).toList()
+        : [];
 
-    _auditLogs = [
-      {'actor': myUser, 'action': 'تغيير وصف القناة', 'time': 'منذ 10 دقائق'},
-      {'actor': 'ahmed_cs', 'action': 'تثبيت رسالة في القناة', 'time': 'منذ ساعة'},
-      {'actor': myUser, 'action': 'تحديث صلاحيات المشرفين', 'time': 'منذ ساعتين'},
-      {'actor': 'ahmed_cs', 'action': 'حظر حساب مخالف', 'time': 'منذ يوم'},
-    ];
+    _auditLogs = [];
   }
 
   @override
@@ -198,28 +205,48 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
     }
   }
 
-  void _saveSettings() {
+  String _generateTelegramHash() {
+    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    final rand = Random();
+    const length = 18;
+    final hash = List.generate(length, (index) => chars[rand.nextInt(chars.length)]).join();
+    return "https://wadiq.app/join/t_$hash";
+  }
+
+  Future<void> _saveSettings() async {
     final title = _nameController.text.trim();
     final bio = _bioController.text.trim();
-    final username = _usernameController.text.trim();
+    final username = _usernameController.text.replaceAll('@', '').trim().toLowerCase();
 
-    // Persist changes to ChatService (Point 21)
-    ChatService.instance.updateConversationDetails(
+    final allowMedia = (_mediaPermissions['الصور'] ?? true) || (_mediaPermissions['الملفات'] ?? true);
+    final allowLinks = _mediaPermissions['الروابط'] ?? true;
+
+    final ok = await ChatService.instance.updateConversationDetailsAsync(
       id: widget.conversationId,
       name: title,
+      username: username,
       description: bio,
       avatarUrl: _avatarUrl,
       adminUsernames: _admins.map((a) => a['username']?.toString() ?? '').where((u) => u.isNotEmpty).toList(),
       memberUsernames: _members.map((m) => m['username']?.toString() ?? '').where((u) => u.isNotEmpty).toList(),
       bannedUsernames: _bannedUsers.map((b) => b['username']?.toString() ?? '').where((u) => u.isNotEmpty).toList(),
       restrictedUsernames: _restrictedUsers.map((r) => r['username']?.toString() ?? '').where((u) => u.isNotEmpty).toList(),
+      isPublic: _isPublic,
+      welcomeEnabled: _welcomeMsgEnabled,
+      welcomeMessage: _welcomeMsgController.text.trim(),
+      reactionsEnabled: _enableReactions,
+      linkedGroupName: _linkedDiscussionGroupName,
+      slowModeSeconds: _slowModeSeconds,
+      allowMedia: allowMedia,
+      allowLinks: allowLinks,
     );
 
     _logAction("حفظ كافة إعدادات وتعديلات ${widget.isChannel ? 'القناة' : 'المجموعة'}");
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("تم حفظ كافة إعدادات وتعديلات القناة بنجاح! ✓"),
+      SnackBar(
+        content: Text(ok ? "تم حفظ كافة الإعدادات بنجاح ✓" : "تم حفظ التعديلات محلياً ✓"),
         backgroundColor: WadiqColors.success,
       ),
     );
@@ -539,6 +566,14 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
   }
 
   void _showLinkDiscussionGroupSheet() {
+    final myUser = AuthService.instance.currentUser.username.replaceAll('@', '').toLowerCase();
+    final myRealGroups = ChatService.instance.activeConversations
+        .where((c) =>
+            c.isGroup &&
+            (c.ownerUsername.toLowerCase() == myUser ||
+                c.adminUsernames.any((a) => a.toLowerCase() == myUser)))
+        .toList();
+
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF101622),
@@ -554,19 +589,40 @@ class _ChannelManagementScreenState extends State<ChannelManagementScreen> {
             ListTile(
               leading: const Icon(Icons.add_circle_outline, color: WadiqColors.primaryAmber),
               title: const Text("إنشاء مجموعة جديدة مخصصة للتعليقات", style: TextStyle(color: Colors.white)),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(ctx);
-                setState(() => _linkedDiscussionGroupName = "مجموعة نقاشات ${_nameController.text}");
+                final gTitle = "نقاشات ${_nameController.text.trim()}";
+                final gUser = "${_usernameController.text.replaceAll('@', '').trim()}_chat";
+                final created = await ChatService.instance.createOrOpenConversationAsync(
+                  name: gTitle,
+                  username: gUser,
+                  isChannel: false,
+                  isGroup: true,
+                  description: "مجموعة نقاشات مرتبطة بقناة ${_nameController.text.trim()}",
+                );
+                if (mounted) {
+                  setState(() => _linkedDiscussionGroupName = created.name);
+                }
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.groups_outlined, color: Colors.white70),
-              title: const Text("مجموعة مادة البرمجة والذكاء الاصطناعي", style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                setState(() => _linkedDiscussionGroupName = "مجموعة مادة البرمجة والذكاء الاصطناعي");
-              },
-            ),
+            if (myRealGroups.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  "لا توجد لديك مجموعات أخرى حالياً — يمكنك إنشاء مجموعة جديدة أعلاه.",
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+              )
+            else
+              ...myRealGroups.map((g) => ListTile(
+                    leading: const Icon(Icons.groups_outlined, color: Colors.white70),
+                    title: Text(g.name, style: const TextStyle(color: Colors.white)),
+                    subtitle: Text('@${g.username}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      setState(() => _linkedDiscussionGroupName = g.name);
+                    },
+                  )),
           ],
         ),
       ),

@@ -66,7 +66,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             'name': p['full_name'] ?? p['username'] ?? 'مستخدم',
             'username': p['username'] ?? '',
             'role': p['role'] ?? 'طالب',
-            'bio': p['bio'] ?? 'عضو مسجل في منصة ودق الأكاديمية 🎓',
+            'bio': p['bio'] ?? '',
           });
         }
       } catch (_) {}

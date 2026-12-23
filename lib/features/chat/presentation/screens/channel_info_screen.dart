@@ -265,8 +265,8 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
     final dividerColor = isDark ? const Color(0xFF16252C) : const Color(0xFFE5EDE7);
 
     final subscriberText = widget.isChannel
-        ? (widget.subtitle.isNotEmpty ? widget.subtitle : "245 مشترك")
-        : "عضو مسجل في منصة ودق";
+        ? (widget.subtitle.isNotEmpty ? widget.subtitle : "قناة ودق")
+        : "";
 
     final myUsername = AuthService.instance.currentUser.username.replaceAll('@', '').toLowerCase();
     // Edit Pen strictly for Channels and Groups where user is owner or admin (Never for private direct chats - Point 11)

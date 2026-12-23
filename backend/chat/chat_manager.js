@@ -8,7 +8,53 @@ const CHAT_STORE_PATH = path.join(config.cache.dir, 'wadiq_chats_backup.json');
 class ChatManager {
   constructor() {
     this._cache = { conversations: {}, messages: {} };
+    this._typing = {}; // { convId: { username: timestampMs } }
+    this._presence = {}; // { username: lastSeenMs }
+    this._lastSentByConvUser = {}; // { `${convId}:${username}`: timestampMs }
     this._loadLocalCache();
+  }
+
+  _cleanRow(row) {
+    if (!row || typeof row !== 'object') return {};
+    const out = {};
+    for (const [k, v] of Object.entries(row)) {
+      if (v !== null && v !== undefined) out[k] = v;
+    }
+    return out;
+  }
+
+  touchPresence(username) {
+    const u = this._norm(username);
+    if (u) this._presence[u] = Date.now();
+  }
+
+  getPresence(username) {
+    const u = this._norm(username);
+    const ts = this._presence[u] || 0;
+    const online = ts > 0 && (Date.now() - ts) < 35000;
+    return { username: u, online, lastSeenAt: ts ? new Date(ts).toISOString() : null };
+  }
+
+  setTyping(convId, username, isTyping = true) {
+    const u = this._norm(username);
+    if (!convId || !u) return;
+    if (!this._typing[convId]) this._typing[convId] = {};
+    if (isTyping) {
+      this._typing[convId][u] = Date.now();
+    } else {
+      delete this._typing[convId][u];
+    }
+  }
+
+  getTypingUsers(convId, excludeUsername) {
+    const ex = this._norm(excludeUsername);
+    const map = this._typing[convId] || {};
+    const now = Date.now();
+    const active = [];
+    for (const [u, ts] of Object.entries(map)) {
+      if (now - ts < 6000 && u !== ex) active.push(u);
+    }
+    return active;
   }
 
   _loadLocalCache() {
@@ -147,7 +193,7 @@ class ChatManager {
         if (Array.isArray(rows)) {
           for (const r of rows) {
             if (r && r.id) {
-              this._cache.conversations[r.id] = { ...(this._cache.conversations[r.id] || {}), ...r };
+              this._cache.conversations[r.id] = { ...(this._cache.conversations[r.id] || {}), ...this._cleanRow(r) };
             }
           }
           this._saveLocalCache();
@@ -232,7 +278,23 @@ class ChatManager {
     conv.updated_at = new Date().toISOString();
     this._cache.conversations[convId] = conv;
     this._saveLocalCache();
-    await this._upsertConversationToSupabase(conv, actorId);
+
+    // Send welcome message if enabled
+    if (conv.welcome_enabled && conv.welcome_message && String(conv.welcome_message).trim()) {
+      const welcomeText = String(conv.welcome_message).trim().replace('{user}', `@${uname}`);
+      if (!this._cache.messages[convId]) this._cache.messages[convId] = [];
+      this._cache.messages[convId].push({
+        id: `welcome_${Date.now()}_${uname}`,
+        conversation_id: convId,
+        sender_username: conv.owner_username || 'system',
+        content: `👋 ${welcomeText}`,
+        delivery_status: 'delivered',
+        created_at: new Date().toISOString(),
+      });
+      this._saveLocalCache();
+    }
+
+    this._upsertConversationToSupabase(conv, actorId).catch(() => {});
     return conv;
   }
 
@@ -249,7 +311,23 @@ class ChatManager {
     conv.updated_at = new Date().toISOString();
     this._cache.conversations[convId] = conv;
     this._saveLocalCache();
-    await this._upsertConversationToSupabase(conv, actorId);
+
+    // Send welcome message if enabled
+    if (conv.welcome_enabled && conv.welcome_message && String(conv.welcome_message).trim()) {
+      const welcomeText = String(conv.welcome_message).trim().replace('{user}', `@${uname}`);
+      if (!this._cache.messages[convId]) this._cache.messages[convId] = [];
+      this._cache.messages[convId].push({
+        id: `welcome_${Date.now()}_${uname}`,
+        conversation_id: convId,
+        sender_username: conv.owner_username || 'system',
+        content: `👋 ${welcomeText}`,
+        delivery_status: 'delivered',
+        created_at: new Date().toISOString(),
+      });
+      this._saveLocalCache();
+    }
+
+    this._upsertConversationToSupabase(conv, actorId).catch(() => {});
     return conv;
   }
 
@@ -260,7 +338,7 @@ class ChatManager {
         const rows = await supabaseAdmin.select('conversations', 'or=(is_channel.eq.true,is_group.eq.true)&order=updated_at.desc&limit=100');
         if (Array.isArray(rows)) {
           for (const r of rows) {
-            if (r && r.id) this._cache.conversations[r.id] = { ...(this._cache.conversations[r.id] || {}), ...r };
+            if (r && r.id) this._cache.conversations[r.id] = { ...(this._cache.conversations[r.id] || {}), ...this._cleanRow(r) };
           }
         }
       } catch (_) {}
@@ -330,6 +408,30 @@ class ChatManager {
     }
 
     const sender = this._norm(actorUsername);
+    const isAdmin = existingConv && this._isOwnerOrAdmin(existingConv, sender);
+
+    // Enforce group media, link, and slow-mode rules on server
+    if (existingConv && existingConv.is_group && !isAdmin) {
+      const mType = String(body.media_type || '');
+      if (existingConv.allow_media === false && (mType === 'image' || mType === 'video' || mType === 'file' || mType === 'voice' || body.is_voice)) {
+        throw new Error('إرسال الوسائط مقيد في هذه المجموعة.');
+      }
+      const txt = String(body.content || '');
+      if (existingConv.allow_links === false && /https?:\/\/|www\./i.test(txt)) {
+        throw new Error('إرسال الروابط ممنوع في هذه المجموعة.');
+      }
+      const slowSec = Number(existingConv.slow_mode_seconds || 0);
+      if (slowSec > 0) {
+        const key = `${convId}:${sender}`;
+        const lastTs = this._lastSentByConvUser[key] || 0;
+        const diffSec = (Date.now() - lastTs) / 1000;
+        if (diffSec < slowSec) {
+          throw new Error(`الوضع البطيء مفعل: انتظر ${Math.ceil(slowSec - diffSec)} ثانية قبل الإرسال.`);
+        }
+        this._lastSentByConvUser[key] = Date.now();
+      }
+    }
+
     const recipient = this._norm(body.recipient_username);
     const nowIso = body.created_at || new Date().toISOString();
     const clientMsgId = String(body.id || `msg_${Date.now()}`);
@@ -387,43 +489,46 @@ class ChatManager {
     list.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
     this._saveLocalCache();
 
-    // Persist conversation & message in Supabase
-    await this._upsertConversationToSupabase(conv, actorId);
-    if (supabaseAdmin.isConfigured) {
+    // Persist conversation & message to Supabase asynchronously so UI delivery is instant
+    (async () => {
       try {
-        await supabaseAdmin.insert('messages', {
-          conversation_id: convId,
-          sender_id: actorId || null,
-          sender_username: sender,
-          recipient_username: recipient || null,
-          content: String(safeMessage.content || ''),
-          media_url: safeMessage.media_url || null,
-          is_read: false,
-          client_msg_id: clientMsgId,
-          media_type: safeMessage.media_type || null,
-          is_voice: Boolean(safeMessage.is_voice),
-          voice_duration: safeMessage.voice_duration || null,
-          delivery_status: 'delivered',
-          created_at: nowIso,
-        });
-      } catch (_) {
-        // Fallback minimal insert matching base schema_v2_final.sql
-        try {
-          await supabaseAdmin.insert('messages', {
-            conversation_id: convId,
-            sender_id: actorId || null,
-            sender_username: sender,
-            recipient_username: recipient || null,
-            content: String(safeMessage.content || ''),
-            media_url: safeMessage.media_url || null,
-            is_read: false,
-            created_at: nowIso,
-          });
-        } catch (err) {
-          console.error('[ChatManager] Supabase insert message error:', err.message);
+        await this._upsertConversationToSupabase(conv, actorId);
+        if (supabaseAdmin.isConfigured) {
+          try {
+            await supabaseAdmin.insert('messages', {
+              conversation_id: convId,
+              sender_id: actorId || null,
+              sender_username: sender,
+              recipient_username: recipient || null,
+              content: String(safeMessage.content || ''),
+              media_url: safeMessage.media_url || null,
+              is_read: false,
+              client_msg_id: clientMsgId,
+              media_type: safeMessage.media_type || null,
+              is_voice: Boolean(safeMessage.is_voice),
+              voice_duration: safeMessage.voice_duration || null,
+              delivery_status: 'delivered',
+              created_at: nowIso,
+            });
+          } catch (_) {
+            try {
+              await supabaseAdmin.insert('messages', {
+                conversation_id: convId,
+                sender_id: actorId || null,
+                sender_username: sender,
+                recipient_username: recipient || null,
+                content: String(safeMessage.content || ''),
+                media_url: safeMessage.media_url || null,
+                is_read: false,
+                created_at: nowIso,
+              });
+            } catch (err) {
+              console.error('[ChatManager] Supabase insert message error:', err.message);
+            }
+          }
         }
-      }
-    }
+      } catch (_) {}
+    })();
 
     return safeMessage;
   }
@@ -520,20 +625,55 @@ class ChatManager {
     if (!this.canAccessConversation(convId, conv, actorUsername)) {
       throw new Error('غير مصرح لك بالتفاعل في هذه المحادثة.');
     }
+    const uname = this._norm(actorUsername);
     if (convId && msgId && Array.isArray(this._cache.messages[convId])) {
       const msg = this._cache.messages[convId].find(m => m.id === msgId || m.client_msg_id === msgId);
       if (msg) {
-        const list = Array.isArray(msg.reactions) ? [...msg.reactions] : [];
-        if (add) list.push(emoji);
-        else {
-          const i = list.indexOf(emoji);
-          if (i !== -1) list.splice(i, 1);
+        // Enforce 1 reaction per user stored as "emoji|username"
+        const raw = Array.isArray(msg.reactions) ? [...msg.reactions] : [];
+        const filtered = raw.filter((r) => {
+          const s = String(r);
+          if (s.includes('|')) {
+            return s.split('|')[1] !== uname;
+          }
+          return true;
+        });
+        if (add) {
+          filtered.push(`${emoji}|${uname}`);
         }
-        msg.reactions = list;
+        msg.reactions = filtered;
         this._saveLocalCache();
       }
     }
     return true;
+  }
+
+  async pinMessage(convId, msgId, msgText, actorUsername) {
+    const conv = await this.getConversation(convId);
+    if (!this.canAccessConversation(convId, conv, actorUsername)) {
+      throw new Error('غير مصرح.');
+    }
+    if (conv) {
+      conv.pinned_message_id = msgId || null;
+      conv.pinned_message_text = msgText || null;
+      conv.updated_at = new Date().toISOString();
+      this._cache.conversations[convId] = conv;
+      this._saveLocalCache();
+    }
+    return conv;
+  }
+
+  incrementView(convId, msgId, actorUsername) {
+    const conv = this._cache.conversations[convId];
+    if (!conv || !msgId) return 0;
+    if (!conv.views_by_msg) conv.views_by_msg = {};
+    if (!Array.isArray(conv.views_by_msg[msgId])) conv.views_by_msg[msgId] = [];
+    const u = this._norm(actorUsername);
+    if (u && !conv.views_by_msg[msgId].includes(u)) {
+      conv.views_by_msg[msgId].push(u);
+      this._saveLocalCache();
+    }
+    return conv.views_by_msg[msgId].length;
   }
 }
 

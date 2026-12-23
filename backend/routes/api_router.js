@@ -721,6 +721,50 @@ class ApiRouter {
         return true;
       }
 
+      if (pathname === '/api/storage/chat-typing' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const body = await readJsonBody(req);
+        chatManager.touchPresence(auth.username);
+        chatManager.setTyping(String(body.conversationId || ''), auth.username, body.isTyping !== false);
+        sendJson(res, 200, { ok: true });
+        return true;
+      }
+
+      if (pathname === '/api/storage/chat-typing' && method === 'GET') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        chatManager.touchPresence(auth.username);
+        const convId = (parsedUrl.query.conversationId || '').toString();
+        const peer = (parsedUrl.query.peer || '').toString();
+        const typingUsers = chatManager.getTypingUsers(convId, auth.username);
+        const peerPresence = peer ? chatManager.getPresence(peer) : null;
+        sendJson(res, 200, { ok: true, typingUsers, peerPresence });
+        return true;
+      }
+
+      if (pathname === '/api/storage/pin-message' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const body = await readJsonBody(req);
+        try {
+          await chatManager.pinMessage(String(body.conversationId || ''), body.messageId, body.messageText, auth.username);
+          sendJson(res, 200, { ok: true });
+        } catch (err) {
+          sendJson(res, 403, { ok: false, error: err.message });
+        }
+        return true;
+      }
+
+      if (pathname === '/api/storage/view-message' && method === 'POST') {
+        const auth = await requireAuth(req, res, sendJson);
+        if (!auth) return true;
+        const body = await readJsonBody(req);
+        const count = chatManager.incrementView(String(body.conversationId || ''), String(body.messageId || ''), auth.username);
+        sendJson(res, 200, { ok: true, viewsCount: count });
+        return true;
+      }
+
       // 8. Auth: POST /api/auth/register
       if (pathname === '/api/auth/register' && method === 'POST') {
         const rl = checkRateLimit(`register:${clientIp}`, 5, 15 * 60 * 1000);
@@ -737,6 +781,23 @@ class ApiRouter {
             ipAddress: clientIp,
           });
           logSecurityEvent('user_registered', { username: result.user.username, ip: clientIp });
+          sendJson(res, 200, { ok: true, ...result });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message });
+        }
+        return true;
+      }
+
+      // 8b. Auth: POST /api/auth/oauth-sync
+      if (pathname === '/api/auth/oauth-sync' && method === 'POST') {
+        const body = await readJsonBody(req);
+        try {
+          const result = await authManager.oauthSync({
+            ...body,
+            userAgent,
+            ipAddress: clientIp,
+          });
+          logSecurityEvent('oauth_sync_success', { username: result.user.username, ip: clientIp });
           sendJson(res, 200, { ok: true, ...result });
         } catch (err) {
           sendJson(res, 400, { ok: false, error: err.message });
@@ -936,6 +997,66 @@ class ApiRouter {
         const q = (parsedUrl.query.q || '').toString();
         const users = await authManager.searchUsers(q);
         sendJson(res, 200, { ok: true, users });
+        return true;
+      }
+
+      // 14c. Posts Feed: GET /api/posts & Create Post: POST /api/posts (bypasses client RLS via supabaseAdmin)
+      if (pathname === '/api/posts' && method === 'GET') {
+        try {
+          const rows = await supabaseAdmin.select('posts', 'select=*&order=created_at.desc&limit=100');
+          const profiles = await supabaseAdmin.select('profiles', 'select=username,avatar_url,full_name').catch(() => []);
+          const profMap = {};
+          if (Array.isArray(profiles)) {
+            for (const p of profiles) {
+              const u = (p.username || '').toString().toLowerCase();
+              if (u) profMap[u] = p;
+            }
+          }
+          const enriched = Array.isArray(rows)
+            ? rows.map((r) => {
+                const u = (r.author_username || '').toString().toLowerCase();
+                const prof = profMap[u];
+                if (prof && (!r.author_avatar || r.author_avatar === '')) {
+                  r.author_avatar = prof.avatar_url || '';
+                }
+                return r;
+              })
+            : [];
+          sendJson(res, 200, { ok: true, posts: enriched });
+        } catch (err) {
+          sendJson(res, 500, { ok: false, error: err.message });
+        }
+        return true;
+      }
+
+      if (pathname === '/api/posts' && method === 'POST') {
+        const auth = requireAuth(req, res);
+        if (!auth) return true;
+        const body = await readJsonBody(req);
+        try {
+          const profiles = await supabaseAdmin.select('profiles', `username=eq.${encodeURIComponent(auth.username)}&select=*`).catch(() => []);
+          const prof = Array.isArray(profiles) && profiles.length > 0 ? profiles[0] : null;
+          const now = new Date();
+          const expires = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000);
+          const payload = {
+            author_name: prof?.full_name || body.author_name || auth.username,
+            author_username: auth.username,
+            author_avatar: prof?.avatar_url || body.author_avatar || '',
+            content: (body.content || '').toString(),
+            media_urls: Array.isArray(body.media_urls) ? body.media_urls : [],
+            poll_question: body.poll_question || null,
+            poll_options: Array.isArray(body.poll_options) ? body.poll_options : [],
+            created_at: now.toISOString(),
+            expires_at: expires.toISOString(),
+          };
+          if (auth.sub && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(auth.sub)) {
+            payload.author_id = auth.sub;
+          }
+          const inserted = await supabaseAdmin.insert('posts', payload);
+          sendJson(res, 200, { ok: true, post: Array.isArray(inserted) ? inserted[0] : inserted });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message });
+        }
         return true;
       }
 

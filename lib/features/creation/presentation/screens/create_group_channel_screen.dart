@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/wadiq_colors.dart';
@@ -94,7 +96,11 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
   final TextEditingController _descController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
   String? _avatarBase64;
+  Uint8List? _avatarBytes;
   bool _isLoading = false;
+  bool _isCheckingHandle = false;
+  bool? _isHandleAvailable;
+  Timer? _handleDebounce;
 
   @override
   void initState() {
@@ -126,10 +132,46 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
 
   @override
   void dispose() {
+    _handleDebounce?.cancel();
     _nameController.dispose();
     _usernameController.dispose();
     _descController.dispose();
     super.dispose();
+  }
+
+  void _onHandleChanged(String val) {
+    _handleDebounce?.cancel();
+    final clean = val.replaceAll('@', '').trim().toLowerCase();
+    if (clean.length < 3) {
+      setState(() {
+        _isHandleAvailable = null;
+        _isCheckingHandle = false;
+      });
+      return;
+    }
+    setState(() => _isCheckingHandle = true);
+    _handleDebounce = Timer(const Duration(milliseconds: 450), () async {
+      final localExists = ChatService.instance.getConversationById('channel_$clean') != null ||
+          ChatService.instance.getConversationById('group_$clean') != null;
+      if (localExists) {
+        if (mounted) setState(() { _isHandleAvailable = false; _isCheckingHandle = false; });
+        return;
+      }
+      bool remoteExists = false;
+      try {
+        final remote = await ChatService.instance.searchRemoteChannelsAndGroups(clean);
+        remoteExists = remote.any((c) => c.username.toLowerCase() == clean);
+        if (!remoteExists) {
+          remoteExists = await WadiqApiService.instance.checkUserExists(clean);
+        }
+      } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _isHandleAvailable = !remoteExists;
+          _isCheckingHandle = false;
+        });
+      }
+    });
   }
 
   void _toggleTheme() {
@@ -150,6 +192,7 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
       if (img != null) {
         final bytes = await img.readAsBytes();
         setState(() {
+          _avatarBytes = bytes;
           _avatarBase64 = 'data:image/jpeg;base64,${base64Encode(bytes)}';
         });
       }
@@ -160,7 +203,7 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
     }
   }
 
-  void _nextStep() {
+  Future<void> _nextStep() async {
     if (_currentStep == 0) {
       if (_avatarBase64 == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -183,17 +226,42 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
       setState(() => _currentStep = 1);
     } else if (_currentStep == 1) {
       final username = _usernameController.text.replaceAll('@', '').trim().toLowerCase();
-      if (username.isEmpty) {
+      if (username.isEmpty || username.length < 3) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text("يرجى إدخال معرّف فريد @ مطلوب"),
+            content: Text("يرجى إدخال معرّف فريد لا يقل عن 3 أحرف"),
             backgroundColor: WadiqColors.alert,
           ),
         );
         return;
       }
-      final existingConv = ChatService.instance.getConversationById(widget.isChannel ? 'channel_$username' : 'group_$username');
-      if (existingConv != null) {
+      if (_isHandleAvailable == false) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("هذا المعرّف محجوز مسبقاً، يرجى اختيار معرّف آخر"),
+            backgroundColor: WadiqColors.alert,
+          ),
+        );
+        return;
+      }
+      setState(() => _isCheckingHandle = true);
+      final localExists = ChatService.instance.getConversationById(widget.isChannel ? 'channel_$username' : 'group_$username') != null;
+      bool remoteExists = localExists;
+      if (!remoteExists) {
+        try {
+          final remote = await ChatService.instance.searchRemoteChannelsAndGroups(username);
+          remoteExists = remote.any((c) => c.username.toLowerCase() == username);
+          if (!remoteExists) {
+            remoteExists = await WadiqApiService.instance.checkUserExists(username);
+          }
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(() {
+        _isCheckingHandle = false;
+        _isHandleAvailable = !remoteExists;
+      });
+      if (remoteExists) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text("هذا المعرّف مستخدم بالفعل، يرجى اختيار معرّف آخر"),
@@ -246,7 +314,7 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
         }
       }
 
-      ChatService.instance.createOrOpenConversation(
+      await ChatService.instance.createOrOpenConversationAsync(
         name: name,
         username: username,
         isChannel: widget.isChannel,
@@ -628,9 +696,11 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
                       ),
                     ),
                     child: ClipOval(
-                      child: _avatarBase64 != null
-                          ? Image.network(
-                              _avatarBase64!,
+                      child: _avatarBytes != null
+                          ? Image.memory(
+                              _avatarBytes!,
+                              width: 196,
+                              height: 196,
                               fit: BoxFit.cover,
                             )
                           : Center(
@@ -781,8 +851,9 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
                 Expanded(
                   child: TextField(
                     controller: _usernameController,
-                    textDirection: TextDirection.rtl,
-                    textAlign: TextAlign.right,
+                    onChanged: _onHandleChanged,
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.left,
                     style: TextStyle(
                       color: primaryTextColor,
                       fontSize: 14,
@@ -792,7 +863,7 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
                     decoration: InputDecoration(
                       hintText: "المعرف الفريد (مثل: math_univ)",
                       hintStyle: TextStyle(
-                        color: isDark ? Colors.white.withOpacity(0.65) : const Color(0xFF6E8075),
+                        color: isDark ? Colors.white.withValues(alpha: 0.65) : const Color(0xFF6E8075),
                         fontSize: 13,
                         fontFamily: 'Cairo',
                       ),
@@ -801,6 +872,16 @@ class _CreateGroupOrChannelScreenState extends State<CreateGroupOrChannelScreen>
                     ),
                   ),
                 ),
+                if (_isCheckingHandle)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else if (_isHandleAvailable == true)
+                  const Text("متاح ✓", style: TextStyle(color: Color(0xFF1EE37E), fontSize: 12, fontWeight: FontWeight.bold))
+                else if (_isHandleAvailable == false)
+                  const Text("محجوز ✗", style: TextStyle(color: Color(0xFFEF4444), fontSize: 12, fontWeight: FontWeight.bold)),
               ],
             ),
           ),

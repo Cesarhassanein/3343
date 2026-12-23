@@ -497,6 +497,46 @@ class WadiqApiService {
     }
   }
 
+  Future<Map<String, dynamic>> syncOAuthUser({
+    required String supabaseId,
+    required String username,
+    required String fullName,
+    required String email,
+    String? avatarUrl,
+  }) async {
+    try {
+      final res = await http.post(
+        Uri.parse(_url('/api/auth/oauth-sync')),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'supabaseId': supabaseId,
+          'username': username,
+          'fullName': fullName,
+          'email': email,
+          'avatarUrl': avatarUrl,
+        }),
+      ).timeout(const Duration(seconds: 10));
+
+      if (res.body.trim().startsWith('<')) {
+        return {'success': false};
+      }
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 200 && json['ok'] == true) {
+        if (json['tokens'] != null) {
+          final access = json['tokens']['accessToken']?.toString() ?? '';
+          final refresh = json['tokens']['refreshToken']?.toString() ?? '';
+          if (access.isNotEmpty) {
+            await saveTokens(access, refresh);
+          }
+        }
+        return {'success': true, 'user': json['user']};
+      }
+      return {'success': false};
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
   Future<Map<String, dynamic>> loginUser({
     required String usernameOrEmail,
     required String password,
@@ -1063,6 +1103,112 @@ class WadiqApiService {
       default:
         return 'application/octet-stream';
     }
+  }
+
+  /// Fetch posts via Node.js backend (bypasses client RLS and enriches author avatars)
+  Future<List<Map<String, dynamic>>> fetchPostsFromServer() async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.get(
+        Uri.parse(_url('/api/posts')),
+        headers: headers,
+      ).timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        final list = json['posts'] as List<dynamic>? ?? [];
+        return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  /// Create a post via Node.js backend (authoritative Supabase admin insert)
+  Future<Map<String, dynamic>?> createPostOnServer({
+    required String content,
+    required List<String> mediaUrls,
+    String? pollQuestion,
+    List<String> pollOptions = const [],
+  }) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/posts')),
+        headers: headers,
+        body: jsonEncode({
+          'content': content,
+          'media_urls': mediaUrls,
+          'poll_question': pollQuestion,
+          'poll_options': pollOptions,
+        }),
+      ).timeout(const Duration(seconds: 12));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        if (json['ok'] == true && json['post'] is Map) {
+          return Map<String, dynamic>.from(json['post'] as Map);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> setChatTypingOnBackend(String conversationId, bool isTyping) async {
+    try {
+      final headers = await _authHeaders();
+      await http.post(
+        Uri.parse(_url('/api/storage/chat-typing')),
+        headers: headers,
+        body: jsonEncode({'conversationId': conversationId, 'isTyping': isTyping}),
+      ).timeout(const Duration(seconds: 4));
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>?> getChatTypingAndPresence(String conversationId, {String? peerUsername}) async {
+    try {
+      final headers = await _authHeaders();
+      final q = 'conversationId=${Uri.encodeQueryComponent(conversationId)}${peerUsername != null ? '&peer=${Uri.encodeQueryComponent(peerUsername)}' : ''}';
+      final res = await http.get(
+        Uri.parse(_url('/api/storage/chat-typing?$q')),
+        headers: headers,
+      ).timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        return jsonDecode(res.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> pinMessageOnBackend(String conversationId, String? messageId, String? messageText) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/storage/pin-message')),
+        headers: headers,
+        body: jsonEncode({
+          'conversationId': conversationId,
+          'messageId': messageId,
+          'messageText': messageText,
+        }),
+      ).timeout(const Duration(seconds: 6));
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<int> incrementViewOnBackend(String conversationId, String messageId) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/storage/view-message')),
+        headers: headers,
+        body: jsonEncode({'conversationId': conversationId, 'messageId': messageId}),
+      ).timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        return (json['viewsCount'] as num?)?.toInt() ?? 1;
+      }
+    } catch (_) {}
+    return 1;
   }
 }
 

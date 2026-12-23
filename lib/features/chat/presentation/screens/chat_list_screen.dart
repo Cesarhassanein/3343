@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../widgets/chat_wallpapers.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_service.dart';
@@ -175,18 +174,30 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
   void _showChatCreationOptionsSheet() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: _sheetBgColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        return Container(
-          decoration: BoxDecoration(
-            color: _sheetBgColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: _outlineColor, width: 1.2)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+            ),
+            child: SingleChildScrollView(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _sheetBgColor,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                  border: Border(top: BorderSide(color: _outlineColor, width: 1.2)),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  28 + MediaQuery.of(ctx).viewInsets.bottom,
+                ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -267,7 +278,10 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
               ),
             ],
           ),
-        );
+        ),
+      ),
+    ),
+  );
       },
     );
   }
@@ -888,12 +902,9 @@ class _ChatListScreenState extends State<ChatListScreen> with SingleTickerProvid
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: _bgColor,
-        body: _isDarkMode
-            ? ChatWallpaperBackground(
-                patternOpacity: 0.35,
-                child: content,
-              )
-            : content,
+        // Keep the conversations list on its original clean surface.  The
+        // wallpaper remains available inside individual conversation rooms.
+        body: content,
       ),
     );
   }

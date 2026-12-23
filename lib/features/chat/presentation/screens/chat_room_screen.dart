@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/theme/wadiq_typography.dart';
 import '../../../../core/services/chat_service.dart';
@@ -84,8 +88,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   bool _isMultiSelectMode = false;
   final Set<String> _selectedMessageIds = {};
 
-  // Reactions state (locally tracked per message)
-  final Map<String, Map<String, int>> _messageReactions = {};
+  // Live typing, presence, disappearing timer & views
+  Timer? _presenceTimer;
+  Timer? _typingDebounce;
+  List<String> _typingUsers = [];
+  bool _peerOnline = false;
+  String? _peerLastSeen;
+  int _disappearingSeconds = 0;
+  final Map<String, int> _messageViews = {};
+  final Map<String, List<Map<String, String>>> _channelPostComments = {};
+  final Map<String, String> _userAvatarCache = {};
 
   // Real audio engine for voice notes (Web MediaRecorder/AudioElement + Mobile record/audioplayers)
   final VoiceAudioEngine _voiceEngine = VoiceAudioEngine();
@@ -99,9 +111,62 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   void initState() {
     super.initState();
     ChatSettingsService.instance.addListener(_onSettingsChanged);
+    final conv = ChatService.instance.getConversationById(widget.conversationId);
+    if (conv?.pinnedMessageId != null && conv!.pinnedMessageText != null) {
+      _pinnedMessage = MessageModel(
+        id: conv.pinnedMessageId!,
+        conversationId: widget.conversationId,
+        senderUsername: conv.ownerUsername,
+        content: conv.pinnedMessageText!,
+        isMe: false,
+        time: '',
+        createdAt: DateTime.now(),
+      );
+    }
+    _disappearingSeconds = conv?.disappearingSeconds ?? 0;
     _loadMessages();
     _subscribeToLiveMessages();
-    _textController.addListener(() => setState(() {}));
+    _startPresencePolling();
+    _textController.addListener(() {
+      setState(() {});
+      _notifyTyping(_textController.text.trim().isNotEmpty);
+    });
+  }
+
+  void _notifyTyping(bool isTyping) {
+    _typingDebounce?.cancel();
+    if (isTyping) {
+      WadiqApiService.instance.setChatTypingOnBackend(widget.conversationId, true);
+      _typingDebounce = Timer(const Duration(seconds: 3), () {
+        WadiqApiService.instance.setChatTypingOnBackend(widget.conversationId, false);
+      });
+    } else {
+      WadiqApiService.instance.setChatTypingOnBackend(widget.conversationId, false);
+    }
+  }
+
+  void _startPresencePolling() {
+    _pollPresence();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollPresence());
+  }
+
+  Future<void> _pollPresence() async {
+    final res = await WadiqApiService.instance.getChatTypingAndPresence(
+      widget.conversationId,
+      peerUsername: (!widget.isChannel && !(ChatService.instance.getConversationById(widget.conversationId)?.isGroup ?? false))
+          ? _effectiveRecipientUsername
+          : null,
+    );
+    if (!mounted || res == null) return;
+    final typing = (res['typingUsers'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+    final peer = res['peerPresence'] as Map<String, dynamic>?;
+    setState(() {
+      _typingUsers = typing;
+      if (peer != null) {
+        _peerOnline = peer['online'] == true;
+        _peerLastSeen = peer['lastSeenAt']?.toString();
+      }
+    });
   }
 
   void _onSettingsChanged() {
@@ -110,6 +175,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   void dispose() {
+    _presenceTimer?.cancel();
+    _typingDebounce?.cancel();
     _voiceEngine.dispose();
     ChatSettingsService.instance.removeListener(_onSettingsChanged);
     ChatService.instance.unsubscribe();
@@ -248,7 +315,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (text.isEmpty || _isSending) return;
 
     if (_editingMessage != null) {
-      // Editing existing message
+      if (!_editingMessage!.isMe) {
+        setState(() => _editingMessage = null);
+        _textController.clear();
+        return;
+      }
       final msgId = _editingMessage!.id;
       setState(() {
         final idx = _messages.indexWhere((m) => m.id == msgId);
@@ -258,36 +329,44 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _editingMessage = null;
       });
       _textController.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("تم تعديل الرسالة بنجاح ✓")),
-      );
+      final edited = await ChatService.instance.editMessage(widget.conversationId, msgId, text);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(edited ? "تم تعديل الرسالة بنجاح ✓" : "تعذر حفظ التعديل على الخادم")),
+        );
+      }
       return;
     }
 
-    setState(() => _isSending = true);
+    final reply = _replyingToMessage;
+    _textController.clear();
+    _notifyTyping(false);
+
+    setState(() {
+      _isSending = true;
+      _replyingToMessage = null;
+    });
 
     final sent = await ChatService.instance.sendMessage(
       conversationId: widget.conversationId,
       content: text,
       recipientUsername: _effectiveRecipientUsername,
-      replyToId: _replyingToMessage?.id,
-      replyToSender: _replyingToMessage?.senderUsername,
-      replyToSnippet: _replyingToMessage?.content,
+      replyToId: reply?.id,
+      replyToSender: reply?.senderUsername,
+      replyToSnippet: reply?.content,
     );
 
     if (!mounted) return;
     setState(() {
       _isSending = false;
-      _replyingToMessage = null;
+      _messages = ChatService.instance.getCachedMessages(widget.conversationId);
     });
+    _scrollToBottom();
     if (!sent) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تعذر إرسال الرسالة.'), backgroundColor: WadiqColors.alert),
       );
-      return;
     }
-    _textController.clear();
-    await _loadMessages();
   }
 
   // --- Image Pick & Edit before sending (Point 1.5) ---
@@ -366,59 +445,196 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  void _sendDocumentAttachment() async {
-    setState(() => _isSending = true);
-    await ChatService.instance.sendMessage(
-      conversationId: widget.conversationId,
-      content: '📑 ملف ملزمة: مقرر البرمجة المتقدمة 2026.pdf (3.4 MB)',
-      mediaType: 'file',
-      recipientUsername: _effectiveRecipientUsername,
-    );
-    if (mounted) {
-      setState(() => _isSending = false);
-      _loadMessages();
+  Future<void> _sendDocumentAttachment() async {
+    try {
+      final result = await FilePicker.pickFiles(withData: true);
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      final bytes = file.bytes;
+      if (bytes == null) return;
+      setState(() => _isSending = true);
+      final sizeMb = (bytes.length / (1024 * 1024)).toStringAsFixed(2);
+      final up = await WadiqApiService.instance.uploadMedia(
+        data: base64Encode(bytes),
+        fileName: file.name,
+        category: 'file',
+        ownerUsername: AuthService.instance.currentUser.username,
+      );
+      await ChatService.instance.sendMessage(
+        conversationId: widget.conversationId,
+        content: '📑 ملف: ${file.name} ($sizeMb MB)',
+        mediaUrl: up?.url,
+        mediaType: 'file',
+        recipientUsername: _effectiveRecipientUsername,
+      );
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+          _messages = ChatService.instance.getCachedMessages(widget.conversationId);
+        });
+        _scrollToBottom();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSending = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الملف: $e')));
+      }
     }
   }
 
-  void _sendLocationAttachment() async {
-    setState(() => _isSending = true);
-    await ChatService.instance.sendMessage(
-      conversationId: widget.conversationId,
-      content: '📍 موقع: كلية علوم الحاسوب وتكنولوجيا المعلومات - القاعة الرئيسية 3',
-      mediaType: 'location',
-      recipientUsername: _effectiveRecipientUsername,
-    );
-    if (mounted) {
-      setState(() => _isSending = false);
-      _loadMessages();
+  Future<void> _sendLocationAttachment() async {
+    try {
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('يرجى تفعيل خدمة الموقع (GPS) على الجهاز')),
+          );
+        }
+        return;
+      }
+      LocationPermission perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تم رفض صلاحية الموقع')),
+          );
+        }
+        return;
+      }
+      setState(() => _isSending = true);
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 8)),
+      );
+      final lat = pos.latitude.toStringAsFixed(5);
+      final lng = pos.longitude.toStringAsFixed(5);
+      await ChatService.instance.sendMessage(
+        conversationId: widget.conversationId,
+        content: '📍 موقعي الحالي: https://maps.google.com/?q=$lat,$lng',
+        mediaType: 'location',
+        recipientUsername: _effectiveRecipientUsername,
+      );
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+          _messages = ChatService.instance.getCachedMessages(widget.conversationId);
+        });
+        _scrollToBottom();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSending = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر تحديد الموقع: $e')));
+      }
     }
   }
 
-  void _sendContactAttachment() async {
-    setState(() => _isSending = true);
-    await ChatService.instance.sendMessage(
-      conversationId: widget.conversationId,
-      content: '👤 جهة اتصال: أ.د. سمير البغدادي (@samir_cs)',
-      mediaType: 'contact',
-      recipientUsername: _effectiveRecipientUsername,
+  Future<void> _sendContactAttachment() async {
+    final searchCtrl = TextEditingController();
+    List<Map<String, dynamic>> users = [];
+    bool loading = false;
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0D2321),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text("مشاركة جهة اتصال من ودق", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: searchCtrl,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  hintText: "ابحث باسم المستخدم (@)...",
+                  hintStyle: TextStyle(color: Colors.white54),
+                  prefixIcon: Icon(Icons.search, color: Color(0xFF1EE37E)),
+                ),
+                onChanged: (q) async {
+                  if (q.trim().length < 2) return;
+                  setModalState(() => loading = true);
+                  final res = await WadiqApiService.instance.searchUsers(q.trim());
+                  if (ctx.mounted) setModalState(() { users = res; loading = false; });
+                },
+              ),
+              const SizedBox(height: 10),
+              if (loading) const CircularProgressIndicator(color: Color(0xFF1EE37E)),
+              SizedBox(
+                height: 200,
+                child: ListView.builder(
+                  itemCount: users.length,
+                  itemBuilder: (_, i) {
+                    final u = users[i];
+                    final uname = u['username']?.toString() ?? '';
+                    final fname = u['fullName']?.toString() ?? u['full_name']?.toString() ?? uname;
+                    return ListTile(
+                      leading: WadiqAvatar(avatarUrl: u['avatarUrl']?.toString(), fallbackInitial: fname.isNotEmpty ? fname[0] : 'و', radius: 18),
+                      title: Text(fname, style: const TextStyle(color: Colors.white)),
+                      subtitle: Text('@$uname', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                      onTap: () async {
+                        Navigator.pop(ctx);
+                        await ChatService.instance.sendMessage(
+                          conversationId: widget.conversationId,
+                          content: '👤 جهة اتصال: $fname (@$uname)',
+                          mediaType: 'contact',
+                          recipientUsername: _effectiveRecipientUsername,
+                        );
+                        if (mounted) {
+                          setState(() => _messages = ChatService.instance.getCachedMessages(widget.conversationId));
+                          _scrollToBottom();
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    if (mounted) {
-      setState(() => _isSending = false);
-      _loadMessages();
-    }
   }
 
-  void _sendAudioAttachment() async {
-    setState(() => _isSending = true);
-    await ChatService.instance.sendMessage(
-      conversationId: widget.conversationId,
-      content: '🎵 مقطع صوتي: تسجيل محاضرة الذكاء الاصطناعي 1 (14:20)',
-      mediaType: 'audio',
-      recipientUsername: _effectiveRecipientUsername,
-    );
-    if (mounted) {
-      setState(() => _isSending = false);
-      _loadMessages();
+  Future<void> _sendAudioAttachment() async {
+    try {
+      final result = await FilePicker.pickFiles(type: FileType.audio, withData: true);
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      final bytes = file.bytes;
+      if (bytes == null) return;
+      setState(() => _isSending = true);
+      final up = await WadiqApiService.instance.uploadMedia(
+        data: base64Encode(bytes),
+        fileName: file.name,
+        category: 'audio',
+        ownerUsername: AuthService.instance.currentUser.username,
+      );
+      await ChatService.instance.sendMessage(
+        conversationId: widget.conversationId,
+        content: '🎵 مقطع صوتي: ${file.name}',
+        mediaUrl: up?.url,
+        mediaType: 'audio',
+        recipientUsername: _effectiveRecipientUsername,
+      );
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+          _messages = ChatService.instance.getCachedMessages(widget.conversationId);
+        });
+        _scrollToBottom();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSending = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الملف الصوتي: $e')));
+      }
     }
   }
 
@@ -763,15 +979,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             ListTile(
               leading: const Icon(Icons.push_pin_rounded, color: Color(0xFF38BDF8)),
               title: Text(_pinnedMessage?.id == msg.id ? "إلغاء التثبيت" : "تثبيت الرسالة", style: const TextStyle(color: Colors.white)),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(ctx);
-                setState(() => _pinnedMessage = (_pinnedMessage?.id == msg.id ? null : msg));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(_pinnedMessage != null ? "تم تثبيت الرسالة أعلى القناة 📌" : "تم إلغاء تثبيت الرسالة")),
+                final unpin = _pinnedMessage?.id == msg.id;
+                setState(() => _pinnedMessage = unpin ? null : msg);
+                await WadiqApiService.instance.pinMessageOnBackend(
+                  widget.conversationId,
+                  unpin ? null : msg.id,
+                  unpin ? null : msg.content,
                 );
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(!unpin ? "تم تثبيت الرسالة للطرفين 📌" : "تم إلغاء تثبيت الرسالة")),
+                  );
+                }
               },
             ),
-            // 5. Edit (only for my messages)
+            // 5. Edit (strictly for current user's own messages)
             if (msg.isMe)
               ListTile(
                 leading: const Icon(Icons.edit_rounded, color: Color(0xFF10B981)),
@@ -784,17 +1008,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   });
                 },
               ),
-            // 6. Delete
-            if (msg.isMe || widget.isChannel)
-              ListTile(
-                leading: const Icon(Icons.delete_outline_rounded, color: WadiqColors.alert),
-                title: const Text("حذف الرسالة", style: TextStyle(color: WadiqColors.alert)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() => _messages.removeWhere((m) => m.id == msg.id));
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("تم حذف الرسالة")));
-                },
-              ),
+            // 6. Delete (For me / For everyone)
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded, color: WadiqColors.alert),
+              title: const Text("حذف الرسالة", style: TextStyle(color: WadiqColors.alert)),
+              onTap: () {
+                Navigator.pop(ctx);
+                _showDeleteScopeDialog(msg);
+              },
+            ),
           ],
         ),
       ),
@@ -900,12 +1122,62 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     });
   }
 
+  void _showDeleteScopeDialog(MessageModel msg) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0D2321),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text("خيارات الحذف", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            ListTile(
+              leading: const Icon(Icons.visibility_off_outlined, color: Colors.white70),
+              title: const Text("حذف لدي فقط", style: TextStyle(color: Colors.white)),
+              onTap: () {
+                Navigator.pop(ctx);
+                setState(() => _messages.removeWhere((m) => m.id == msg.id));
+              },
+            ),
+            if (msg.isMe || widget.isChannel)
+              ListTile(
+                leading: const Icon(Icons.delete_forever_rounded, color: WadiqColors.alert),
+                title: const Text("حذف لدى الجميع", style: TextStyle(color: WadiqColors.alert)),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await ChatService.instance.deleteMessage(widget.conversationId, msg.id);
+                  if (mounted) {
+                    setState(() => _messages.removeWhere((m) => m.id == msg.id));
+                  }
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _addReaction(String msgId, String emoji) {
-    setState(() {
-      final current = _messageReactions.putIfAbsent(msgId, () => {});
-      current[emoji] = (current[emoji] ?? 0) + 1;
-    });
-    ChatService.instance.updateMessageReactions(widget.conversationId, msgId, emoji, true);
+    final myUser = AuthService.instance.currentUser.username.replaceAll('@', '').toLowerCase();
+    final idx = _messages.indexWhere((m) => m.id == msgId);
+    bool shouldAdd = true;
+    if (idx != -1) {
+      final list = List<String>.from(_messages[idx].reactions);
+      final alreadySame = list.any((r) => r == '$emoji|$myUser');
+      list.removeWhere((r) => r.contains('|') && r.split('|')[1] == myUser);
+      if (alreadySame) {
+        shouldAdd = false;
+      } else {
+        list.add('$emoji|$myUser');
+      }
+      setState(() {
+        _messages[idx] = _messages[idx].copyWith(reactions: list);
+      });
+    }
+    ChatService.instance.updateMessageReactions(widget.conversationId, msgId, emoji, shouldAdd);
   }
 
   void _scrollToBottom() {
@@ -1099,11 +1371,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   Widget _buildFloatingHeader() {
     final isGrp = conv?.isGroup == true;
     final isChan = widget.isChannel;
-    final dynamicSubtitle = isChan
-        ? (widget.subtitle.isNotEmpty ? widget.subtitle : "قناة أكاديمية")
-        : isGrp
-            ? "${conv?.memberUsernames.length ?? 5} أعضاء، 2 متصلين"
-            : "متصل الآن";
+    final dynamicSubtitle = _typingUsers.isNotEmpty
+        ? (isGrp || isChan ? "${_typingUsers.first} يكتب الآن..." : "يكتب الآن...")
+        : isChan
+            ? "${conv?.memberUsernames.length ?? 1} مشترك"
+            : isGrp
+                ? "${conv?.memberUsernames.length ?? 1} أعضاء"
+                : (_peerOnline
+                    ? "متصل الآن"
+                    : (_peerLastSeen != null ? "آخر ظهور قريباً" : "غير متصل"));
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
@@ -1596,15 +1872,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final double fontSize = settings.fontSize;
     final bool isEmojiOnly = _isPureEmoji(msg.content);
 
-    final Map<String, int> reactions = {};
+    // Parse per-user reactions ('emoji|username') so each user has 1 reaction and shows their avatar
+    final Map<String, List<String>> reactionsMap = {};
     for (final r in msg.reactions) {
-      reactions[r] = (reactions[r] ?? 0) + 1;
-    }
-    final localExtra = _messageReactions[msg.id];
-    if (localExtra != null) {
-      localExtra.forEach((k, v) {
-        if ((reactions[k] ?? 0) < v) reactions[k] = v;
-      });
+      if (r.contains('|')) {
+        final parts = r.split('|');
+        final emoji = parts[0];
+        final uname = parts[1];
+        reactionsMap.putIfAbsent(emoji, () => []).add(uname);
+      } else {
+        reactionsMap.putIfAbsent(r, () => []);
+      }
     }
 
     final contentWidget = Column(
@@ -1704,27 +1982,41 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
         const SizedBox(height: 4),
 
-        // Reactions
-        if (!isEmojiOnly) ...[
+        // Reactions (1 per user + user profile avatar next to each reaction)
+        if (!isEmojiOnly && reactionsMap.isNotEmpty) ...[
           Wrap(
-            spacing: 4,
-            children: reactions.entries.map((r) {
+            spacing: 6,
+            runSpacing: 4,
+            children: reactionsMap.entries.map((entry) {
+              final users = entry.value;
+              final count = users.isNotEmpty ? users.length : 1;
               return InkWell(
-                onTap: () => _addReaction(msg.id, r.key),
-                borderRadius: BorderRadius.circular(10),
+                onTap: () => _addReaction(msg.id, entry.key),
+                borderRadius: BorderRadius.circular(14),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
                     color: const Color(0xFF131D24),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: Colors.white12, width: 0.6),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(r.key, style: const TextStyle(fontSize: 12)),
+                      Text(entry.key, style: const TextStyle(fontSize: 13)),
+                      if (users.isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        ...users.take(3).map((uname) => Padding(
+                              padding: const EdgeInsets.only(left: 2),
+                              child: WadiqAvatar(
+                                avatarUrl: _userAvatarCache[uname],
+                                fallbackInitial: uname.isNotEmpty ? uname[0].toUpperCase() : 'و',
+                                radius: 8,
+                              ),
+                            )),
+                      ],
                       const SizedBox(width: 4),
-                      Text("${r.value}", style: const TextStyle(fontSize: 10, color: Colors.white70)),
+                      Text("$count", style: const TextStyle(fontSize: 10, color: Colors.white70)),
                     ],
                   ),
                 ),
@@ -1734,18 +2026,34 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           const SizedBox(height: 4),
         ],
 
-        // Footer Row: Time, Views, Share
+        // Footer Row: Time, Views, Comments (channels), Share
         Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
             if (widget.isChannel) ...[
-              const Icon(Icons.remove_red_eye_outlined, size: 12, color: Colors.white38),
+              const Icon(Icons.remove_red_eye_outlined, size: 12, color: Colors.white54),
               const SizedBox(width: 3),
-              const Text("245", style: TextStyle(fontSize: 10, color: Colors.white38)),
+              Text(
+                "${_messageViews[msg.id] ?? 1}",
+                style: const TextStyle(fontSize: 10, color: Colors.white54),
+              ),
               const SizedBox(width: 8),
-              Text("حسين •", style: const TextStyle(fontSize: 10, color: WadiqColors.primaryAmber)),
-              const SizedBox(width: 4),
+              InkWell(
+                onTap: () => _openChannelPostComments(msg),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.chat_bubble_outline_rounded, size: 12, color: Color(0xFF1EE37E)),
+                    const SizedBox(width: 3),
+                    Text(
+                      "${(_channelPostComments[msg.id]?.length ?? 0)} تعليق",
+                      style: const TextStyle(fontSize: 10, color: Color(0xFF1EE37E), fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
             ],
             Text(
               msg.time,
@@ -2094,6 +2402,37 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               },
             ),
             ListTile(
+              leading: const Icon(Icons.timer_outlined, color: Color(0xFF1EE37E)),
+              title: Text(
+                _disappearingSeconds > 0
+                    ? "الرسائل ذاتية الاختفاء ($_disappearingSeconds ث)"
+                    : "الرسائل ذاتية الاختفاء",
+                style: WadiqTypography.bodyLarge,
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                _showDisappearingTimerSheet();
+              },
+            ),
+            if (conv?.isGroup == true) ...[
+              ListTile(
+                leading: const Icon(Icons.poll_outlined, color: Color(0xFF1EE37E)),
+                title: Text("إنشاء استطلاع رأي (Poll)", style: WadiqTypography.bodyLarge),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showCreatePollDialog();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.qr_code_2_rounded, color: Color(0xFF1EE37E)),
+                title: Text("رمز QR لدعوة المجموعة", style: WadiqTypography.bodyLarge),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showQrInviteDialog();
+                },
+              ),
+            ],
+            ListTile(
               leading: const Icon(Icons.delete_sweep_outlined, color: Colors.orangeAccent),
               title: Text("مسح سجل الرسائل", style: WadiqTypography.bodyLarge.copyWith(color: Colors.orangeAccent)),
               onTap: () {
@@ -2107,6 +2446,180 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _openChannelPostComments(MessageModel msg) {
+    final commentCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0D2321),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final comments = _channelPostComments[msg.id] ?? [];
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text("تعليقات المنشور", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 200,
+                  child: comments.isEmpty
+                      ? const Center(child: Text("كن أول من يعلق على هذا المنشور", style: TextStyle(color: Colors.white54)))
+                      : ListView.builder(
+                          itemCount: comments.length,
+                          itemBuilder: (_, i) {
+                            final c = comments[i];
+                            return ListTile(
+                              leading: WadiqAvatar(avatarUrl: null, fallbackInitial: (c['user'] ?? 'و')[0], radius: 16),
+                              title: Text('@${c['user']}', style: const TextStyle(color: Color(0xFF1EE37E), fontSize: 12)),
+                              subtitle: Text(c['text'] ?? '', style: const TextStyle(color: Colors.white)),
+                            );
+                          },
+                        ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: commentCtrl,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(
+                          hintText: "اكتب تعليقاً...",
+                          hintStyle: TextStyle(color: Colors.white54),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.send_rounded, color: Color(0xFF1EE37E)),
+                      onPressed: () {
+                        final txt = commentCtrl.text.trim();
+                        if (txt.isEmpty) return;
+                        final me = AuthService.instance.currentUser.username;
+                        setModalState(() {
+                          _channelPostComments.putIfAbsent(msg.id, () => []).add({'user': me, 'text': txt});
+                        });
+                        setState(() {});
+                        commentCtrl.clear();
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showDisappearingTimerSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0D2321),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text("الرسائل ذاتية الاختفاء", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            for (final sec in [0, 10, 60, 3600, 86400])
+              ListTile(
+                title: Text(
+                  sec == 0 ? "إيقاف" : sec < 60 ? "$sec ثوانٍ" : sec == 60 ? "دقيقة واحدة" : sec == 3600 ? "ساعة واحدة" : "24 ساعة",
+                  style: const TextStyle(color: Colors.white),
+                ),
+                trailing: _disappearingSeconds == sec ? const Icon(Icons.check, color: Color(0xFF1EE37E)) : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _disappearingSeconds = sec);
+                  ChatService.instance.updateConversationDetailsAsync(id: widget.conversationId, disappearingSeconds: sec);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCreatePollDialog() {
+    final qCtrl = TextEditingController();
+    final opt1Ctrl = TextEditingController();
+    final opt2Ctrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0D2321),
+        title: const Text("إنشاء استطلاع رأي", style: TextStyle(color: Colors.white)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: qCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: "سؤال الاستطلاع", hintStyle: TextStyle(color: Colors.white54))),
+            TextField(controller: opt1Ctrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: "الخيار الأول", hintStyle: TextStyle(color: Colors.white54))),
+            TextField(controller: opt2Ctrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: "الخيار الثاني", hintStyle: TextStyle(color: Colors.white54))),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("إلغاء", style: TextStyle(color: Colors.white54))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF109F6B)),
+            onPressed: () async {
+              final q = qCtrl.text.trim();
+              final o1 = opt1Ctrl.text.trim();
+              final o2 = opt2Ctrl.text.trim();
+              if (q.isEmpty || o1.isEmpty || o2.isEmpty) return;
+              Navigator.pop(ctx);
+              await ChatService.instance.sendMessage(
+                conversationId: widget.conversationId,
+                content: "📊 استطلاع رأي: $q\n1️⃣ $o1\n2️⃣ $o2",
+                mediaType: 'poll',
+              );
+              if (mounted) setState(() => _messages = ChatService.instance.getCachedMessages(widget.conversationId));
+            },
+            child: const Text("نشر الاستطلاع", style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showQrInviteDialog() {
+    final uname = conv?.username ?? widget.conversationId;
+    final link = "https://wadiq.app/join/$uname";
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0D2321),
+        title: const Text("رمز الدعوة (QR)", style: TextStyle(color: Colors.white), textAlign: TextAlign.center),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+              child: QrImageView(data: link, size: 180),
+            ),
+            const SizedBox(height: 10),
+            Text(link, style: const TextStyle(color: Color(0xFF1EE37E), fontSize: 12)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: link));
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("تم نسخ رابط الدعوة ✓")));
+            },
+            child: const Text("نسخ الرابط", style: TextStyle(color: Color(0xFF1EE37E))),
+          ),
+        ],
       ),
     );
   }

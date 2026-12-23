@@ -7,6 +7,7 @@ import '../../../../core/services/post_service.dart';
 import '../../../../core/services/reel_service.dart';
 import '../../../../core/services/chat_service.dart';
 import '../../../../core/services/supabase_config.dart';
+import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
 import '../../../chat/presentation/screens/chat_room_screen.dart';
 import '../../../feed/presentation/widgets/post_card.dart';
@@ -43,13 +44,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
   bool _isLoading = true;
   String _displayName = "";
   String _userRole = "";
+  String? _avatarUrl;
+  String _bio = "";
 
   String get _cleanUsername => widget.handle.replaceAll('@', '').trim();
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 2, vsync: this);
     final uri = Uri.base;
     if (uri.queryParameters.containsKey('theme')) {
       _isDarkMode = uri.queryParameters['theme'] != 'light';
@@ -59,6 +62,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
 
     _displayName = widget.name;
     _userRole = widget.role;
+    _avatarUrl = widget.avatarUrl;
     _isFollowing = PostService.instance.isUserFollowed(_cleanUsername);
     _followersCount = _isFollowing ? 1 : 0;
     _loadUserData();
@@ -73,7 +77,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
         try {
           final res = await client
               .from('profiles')
-              .select('full_name, username, bio, avatar_url, academic_stage, department')
+              .select('full_name, username, bio, avatar_url, academic_stage, department, followers_count')
               .eq('username', clean)
               .maybeSingle();
           if (res != null) {
@@ -82,6 +86,17 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
             }
             if (res['academic_stage'] != null && res['academic_stage'].toString().isNotEmpty) {
               _userRole = res['academic_stage'].toString();
+            }
+            if (res['avatar_url'] != null && res['avatar_url'].toString().isNotEmpty) {
+              _avatarUrl = res['avatar_url'].toString();
+            }
+            if (res['bio'] != null &&
+                res['bio'].toString().trim().isNotEmpty &&
+                !res['bio'].toString().contains('مسجل في منصة ودق')) {
+              _bio = res['bio'].toString();
+            }
+            if (res['followers_count'] is num) {
+              _followersCount = (res['followers_count'] as num).toInt();
             }
           }
         } catch (_) {}
@@ -92,6 +107,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
 
       if (mounted) {
         setState(() {
+          _isFollowing = PostService.instance.isUserFollowed(clean);
+          if (_isFollowing && _followersCount == 0) _followersCount = 1;
           _userPosts = posts;
           _userReels = reels;
           _isLoading = false;
@@ -120,9 +137,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
   }
 
   void _toggleFollow() {
+    PostService.instance.toggleFollowUser(_cleanUsername);
+    final nowFollowing = PostService.instance.isUserFollowed(_cleanUsername);
     setState(() {
-      _isFollowing = !_isFollowing;
-      _followersCount = _isFollowing ? 1 : 0;
+      _isFollowing = nowFollowing;
+      _followersCount = nowFollowing
+          ? (_followersCount + 1)
+          : (_followersCount > 0 ? _followersCount - 1 : 0);
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -240,7 +261,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
           title: widget.name,
           subtitle: "@$_cleanUsername",
           avatarChar: widget.avatarChar,
-          avatarUrl: widget.avatarUrl,
+          avatarUrl: _avatarUrl ?? widget.avatarUrl,
           conversationId: convId,
         ),
       ),
@@ -328,14 +349,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                 ),
               ),
               child: Center(
-                child: Text(
-                  widget.avatarChar.isNotEmpty ? widget.avatarChar : 'ط',
-                  style: TextStyle(
-                    fontSize: 40,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : sageColor,
-                    fontFamily: 'Cairo',
-                  ),
+                child: WadiqAvatar(
+                  avatarUrl: _avatarUrl ?? widget.avatarUrl,
+                  fallbackInitial: (_displayName.isNotEmpty
+                          ? _displayName[0]
+                          : (widget.avatarChar.isNotEmpty ? widget.avatarChar : 'و')),
+                  radius: 42,
                 ),
               ),
             ),
@@ -364,27 +383,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                 fontFamily: 'Cairo',
               ),
             ),
-            const SizedBox(height: 8),
-
-            // Bio Row: 🎓 on Right of text per mockup
-            Directionality(
-              textDirection: TextDirection.rtl,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text("🎓 ", style: TextStyle(fontSize: 14)),
-                  Text(
-                    "عضو مسجل في منصة ودق الأكاديمية",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: subtextColor,
-                      fontSize: 12.5,
-                      fontFamily: 'Cairo',
-                    ),
+            if (_bio.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Directionality(
+                textDirection: TextDirection.rtl,
+                child: Text(
+                  _bio,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: subtextColor,
+                    fontSize: 12.5,
+                    fontFamily: 'Cairo',
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
 
             const SizedBox(height: 20),
 
@@ -533,7 +546,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                   tabs: [
                     Tab(text: "الريلز (${_userReels.length})"),
                     Tab(text: "المنشورات (${_userPosts.length})"),
-                    const Tab(text: "المقررات"),
                   ],
                 ),
               ),
@@ -625,23 +637,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                                   return PostCard(post: _userPosts[i]);
                                 },
                               ),
-
-                        // Tab 2: Courses
-                        ListView(
-                          padding: const EdgeInsets.all(16),
-                          children: [
-                            ListTile(
-                              leading: const Icon(Icons.menu_book_rounded, color: Color(0xFF759D80)),
-                              title: Text("الرياضيات المتقدمة I", style: TextStyle(color: primaryTextColor, fontSize: 14, fontWeight: FontWeight.bold)),
-                              subtitle: Text("المرحلة الثانية • كلية العلوم", style: TextStyle(color: subtextColor, fontSize: 12)),
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.school_rounded, color: Color(0xFF759D80)),
-                              title: Text("هياكل البيانات والخوارزميات", style: TextStyle(color: primaryTextColor, fontSize: 14, fontWeight: FontWeight.bold)),
-                              subtitle: Text("المرحلة الثانية • قسم علوم الحاسوب", style: TextStyle(color: subtextColor, fontSize: 12)),
-                            ),
-                          ],
-                        ),
                       ],
                     ),
             ),

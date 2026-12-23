@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'auth_service.dart';
 import 'wadiq_api_service.dart';
@@ -106,6 +107,14 @@ class NotificationService {
     } catch (_) {
       return false;
     }
+  }
+
+  Future<void> showLocalDeviceNotification(String title, String body) async {
+    if (kIsWeb) return;
+    try {
+      const channel = MethodChannel('com.wadiq.app/notifications');
+      await channel.invokeMethod('showNotification', {'title': title, 'body': body});
+    } catch (_) {}
   }
 
   /// Send notification to a specific target user (e.g. author of a post or reel)

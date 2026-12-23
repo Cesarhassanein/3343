@@ -113,7 +113,7 @@ class AuthManager {
 
     const userId = crypto.randomUUID();
     const passwordHash = this._hashPassword(password);
-    const finalBio = bio || 'طالب مسجل في منصة ودق الأكاديمية 🎓';
+    const finalBio = bio || '';
 
     // 1. Insert into public profiles (Public fields only)
     await supabaseAdmin.insert('profiles', {
@@ -174,6 +174,74 @@ class AuthManager {
     };
   }
 
+  async oauthSync({ supabaseId, username, fullName, email, avatarUrl = '', userAgent = '', ipAddress = '' }) {
+    const cleanU = (username || 'user').toString().toLowerCase().replace(/[^a-z0-9_]/g, '').trim() || `user_${Date.now()}`;
+    const cleanE = (email || `${cleanU}@oauth.wadiq`).toString().toLowerCase().trim();
+    const cleanName = (fullName || cleanU).toString().trim();
+
+    let existing = await supabaseAdmin.select('profiles', `username=eq.${encodeURIComponent(cleanU)}&select=*`);
+    if (!Array.isArray(existing) || existing.length === 0) {
+      if (supabaseId) {
+        existing = await supabaseAdmin.select('profiles', `id=eq.${encodeURIComponent(supabaseId)}&select=*`);
+      }
+    }
+
+    let profile = Array.isArray(existing) && existing.length > 0 ? existing[0] : null;
+    const userId = profile?.id || supabaseId || crypto.randomUUID();
+    const finalUsername = profile?.username || cleanU;
+
+    if (!profile) {
+      await supabaseAdmin.insert('profiles', {
+        id: userId,
+        username: finalUsername,
+        full_name: cleanName,
+        role: 'طالب',
+        avatar_url: avatarUrl || '',
+        bio: '',
+        department: 'العام',
+        academic_stage: 'الأولى',
+        followers_count: 0,
+        following_count: 0,
+      }).catch(() => {});
+    } else if (avatarUrl && !profile.avatar_url) {
+      await supabaseAdmin.update('profiles', `id=eq.${encodeURIComponent(userId)}`, { avatar_url: avatarUrl }).catch(() => {});
+      profile.avatar_url = avatarUrl;
+    }
+
+    // Ensure auth_credentials row exists so /api/auth/me and sessions work identically
+    const creds = await supabaseAdmin.select('auth_credentials', `id=eq.${encodeURIComponent(userId)}&select=id`).catch(() => []);
+    if (!Array.isArray(creds) || creds.length === 0) {
+      const randomPassHash = this._hashPassword(crypto.randomBytes(24).toString('hex'));
+      await supabaseAdmin.insert('auth_credentials', {
+        id: userId,
+        username: finalUsername,
+        email: cleanE,
+        password_hash: randomPassHash,
+        password_algorithm: 'scrypt',
+      }).catch(() => {});
+    }
+
+    const session = await tokenManager.createSession(userId, finalUsername, userAgent, ipAddress);
+
+    return {
+      user: {
+        id: userId,
+        username: finalUsername,
+        fullName: profile?.full_name || cleanName,
+        role: profile?.role || 'طالب',
+        avatarUrl: profile?.avatar_url || avatarUrl || '',
+        bio: profile?.bio || '',
+        department: profile?.department || 'العام',
+        academicStage: profile?.academic_stage || 'الأولى',
+      },
+      tokens: {
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        expiresAt: session.expiresAt,
+      }
+    };
+  }
+
   async login(usernameOrEmail, password, userAgent = '', ipAddress = '') {
     const cred = await this.findUser(usernameOrEmail);
     if (!cred) {
@@ -205,6 +273,74 @@ class AuthManager {
         academicStage: profile ? profile.academic_stage : 'الأولى',
         followersCount: profile ? profile.followers_count : 0,
         followingCount: profile ? profile.following_count : 0,
+      },
+      tokens: {
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        expiresAt: session.expiresAt,
+      }
+    };
+  }
+
+  async oauthSync({ supabaseId, username, fullName, email, avatarUrl = '', userAgent = '', ipAddress = '' }) {
+    const cleanU = (username || 'user').toString().toLowerCase().replace(/[^a-z0-9_]/g, '').trim() || `user_${Date.now()}`;
+    const cleanE = (email || `${cleanU}@oauth.wadiq`).toString().toLowerCase().trim();
+    const cleanName = (fullName || cleanU).toString().trim();
+
+    let existing = await supabaseAdmin.select('profiles', `username=eq.${encodeURIComponent(cleanU)}&select=*`);
+    if (!Array.isArray(existing) || existing.length === 0) {
+      if (supabaseId) {
+        existing = await supabaseAdmin.select('profiles', `id=eq.${encodeURIComponent(supabaseId)}&select=*`);
+      }
+    }
+
+    let profile = Array.isArray(existing) && existing.length > 0 ? existing[0] : null;
+    const userId = profile?.id || supabaseId || crypto.randomUUID();
+    const finalUsername = profile?.username || cleanU;
+
+    if (!profile) {
+      await supabaseAdmin.insert('profiles', {
+        id: userId,
+        username: finalUsername,
+        full_name: cleanName,
+        role: 'طالب',
+        avatar_url: avatarUrl || '',
+        bio: '',
+        department: 'العام',
+        academic_stage: 'الأولى',
+        followers_count: 0,
+        following_count: 0,
+      }).catch(() => {});
+    } else if (avatarUrl && !profile.avatar_url) {
+      await supabaseAdmin.update('profiles', `id=eq.${encodeURIComponent(userId)}`, { avatar_url: avatarUrl }).catch(() => {});
+      profile.avatar_url = avatarUrl;
+    }
+
+    // Ensure auth_credentials row exists so /api/auth/me and sessions work identically
+    const creds = await supabaseAdmin.select('auth_credentials', `id=eq.${encodeURIComponent(userId)}&select=id`).catch(() => []);
+    if (!Array.isArray(creds) || creds.length === 0) {
+      const randomPassHash = this._hashPassword(crypto.randomBytes(24).toString('hex'));
+      await supabaseAdmin.insert('auth_credentials', {
+        id: userId,
+        username: finalUsername,
+        email: cleanE,
+        password_hash: randomPassHash,
+        password_algorithm: 'scrypt',
+      }).catch(() => {});
+    }
+
+    const session = await tokenManager.createSession(userId, finalUsername, userAgent, ipAddress);
+
+    return {
+      user: {
+        id: userId,
+        username: finalUsername,
+        fullName: profile?.full_name || cleanName,
+        role: profile?.role || 'طالب',
+        avatarUrl: profile?.avatar_url || avatarUrl || '',
+        bio: profile?.bio || '',
+        department: profile?.department || 'العام',
+        academicStage: profile?.academic_stage || 'الأولى',
       },
       tokens: {
         accessToken: session.accessToken,
