@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../../../../core/theme/wadiq_colors.dart';
-import '../../../../core/theme/wadiq_typography.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
 import 'media_edit_screen.dart';
 
@@ -29,7 +31,7 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
   String _flashMode = 'off'; // 'off', 'on', 'auto'
   int _timerSeconds = 0; // 0 = off, 1-10
   double _speed = 1.0;
-  String _selectedSound = "الصوت الأصلي • ودق";
+  final String _selectedSound = "الصوت الأصلي • ودق";
 
   // Duration selector
   late List<String> _durationOptions;
@@ -48,6 +50,12 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
   // Real-time camera filters
   String _activeFilterName = 'طبيعي';
   ColorFilter? _activeColorFilter;
+
+  // Live CameraController
+  List<CameraDescription> _cameras = [];
+  CameraController? _cameraController;
+  bool _cameraReady = false;
+  bool _cameraError = false;
 
   @override
   void initState() {
@@ -77,12 +85,65 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
       _durationOptions = ["15 ثانية", "60 ثانية", "3 دقائق", "10 دقائق"];
       _selectedDurationIndex = 0; // 15 ثانية selected by default in Reel mode as in mockups
     }
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
+    try {
+      if (!kIsWeb) {
+        await <Permission>[Permission.camera, Permission.microphone].request();
+      }
+      if (_cameras.isEmpty) {
+        _cameras = await availableCameras();
+      }
+      if (_cameras.isEmpty) {
+        if (mounted) setState(() => _cameraError = true);
+        return;
+      }
+
+      final desiredLens = _isFrontCamera
+          ? CameraLensDirection.front
+          : CameraLensDirection.back;
+      final selected = _cameras.firstWhere(
+        (c) => c.lensDirection == desiredLens,
+        orElse: () => _cameras.first,
+      );
+
+      final prev = _cameraController;
+      _cameraController = null;
+      _cameraReady = false;
+      if (mounted) setState(() {});
+      await prev?.dispose();
+
+      final controller = CameraController(
+        selected,
+        ResolutionPreset.high,
+        enableAudio: !widget.isStoryMode,
+      );
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      _cameraController = controller;
+      _cameraReady = true;
+      _cameraError = false;
+      setState(() {});
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _cameraReady = false;
+          _cameraError = true;
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
     _recordingTimer?.cancel();
     _countdownTimer?.cancel();
+    _cameraController?.dispose();
     _flipController.dispose();
     super.dispose();
   }
@@ -105,6 +166,7 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
       _isFrontCamera = !_isFrontCamera;
     });
     _flipController.forward(from: 0.0);
+    _initCamera();
   }
 
   void _cycleFlash() {
@@ -117,6 +179,13 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
         _flashMode = 'off';
       }
     });
+    final ctrl = _cameraController;
+    if (ctrl != null && _cameraReady) {
+      final mode = _flashMode == 'on'
+          ? FlashMode.torch
+          : (_flashMode == 'auto' ? FlashMode.auto : FlashMode.off);
+      ctrl.setFlashMode(mode).catchError((_) {});
+    }
   }
 
   void _showCameraFiltersSheet() {
@@ -361,53 +430,6 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
     );
   }
 
-  void _showSoundPicker() {
-    final sounds = [
-      "الصوت الأصلي • ودق",
-      "موسيقى هادئة للدراسة 🎵",
-      "إيقاع تقني حماسي ⚡",
-      "صوت إلهامي وتطوير الذات 🌟",
-      "بودكاست المعرفة الأكاديمية 🎙️",
-    ];
-
-    final activeColor = _isDarkMode ? const Color(0xFF8AA890) : const Color(0xFF75967E);
-    final textColor = _isDarkMode ? Colors.white : const Color(0xFF1B2820);
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: _isDarkMode ? const Color(0xFF0D171E) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text("اختر الصوت أو الموسيقى", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor)),
-              const SizedBox(height: 12),
-              ...sounds.map(
-                (s) => ListTile(
-                  leading: Icon(Icons.music_note, color: activeColor),
-                  title: Text(s, style: TextStyle(color: textColor, fontSize: 14)),
-                  trailing: _selectedSound == s
-                      ? Icon(Icons.check, color: activeColor)
-                      : null,
-                  onTap: () {
-                    setState(() => _selectedSound = s);
-                    Navigator.pop(ctx);
-                  },
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Future<void> _captureFromDeviceCamera({bool video = true}) async {
     try {
       if (video) {
@@ -421,13 +443,12 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
             filePath: recorded.path,
             mediaBytes: bytes,
             isVideo: true,
-            soundTitle: _selectedSound,
           );
         }
       } else {
         final XFile? photo = await _picker.pickImage(
           source: ImageSource.camera,
-          imageQuality: 90,
+          imageQuality: 92,
         );
         if (photo != null && mounted) {
           final bytes = await photo.readAsBytes();
@@ -435,32 +456,52 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
             filePath: photo.path,
             mediaBytes: bytes,
             isVideo: false,
-            soundTitle: _selectedSound,
           );
         }
       }
     } catch (e) {
       if (mounted) {
-        _navigateToEditScreen(
-          filePath: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-          isVideo: true,
-          soundTitle: _selectedSound,
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("تعذر تشغيل الكاميرا: $e"), backgroundColor: WadiqColors.alert),
         );
       }
     }
   }
 
+  Future<void> _takeLivePhoto() async {
+    final ctrl = _cameraController;
+    if (ctrl != null && _cameraReady && ctrl.value.isInitialized) {
+      try {
+        final XFile photo = await ctrl.takePicture();
+        final bytes = await photo.readAsBytes();
+        if (!mounted) return;
+        _navigateToEditScreen(
+          filePath: photo.path,
+          mediaBytes: bytes,
+          isVideo: false,
+        );
+        return;
+      } catch (_) {}
+    }
+    await _captureFromDeviceCamera(video: false);
+  }
+
   Future<void> _pickFromGallery() async {
     try {
-      final XFile? media = await _picker.pickMedia();
+      if (!kIsWeb) {
+        await Permission.photos.request();
+      }
+      final XFile? media = widget.isStoryMode
+          ? await _picker.pickImage(source: ImageSource.gallery, imageQuality: 92)
+          : await _picker.pickVideo(source: ImageSource.gallery);
       if (media != null && mounted) {
         final bytes = await media.readAsBytes();
         _navigateToEditScreen(
           filePath: media.path,
           mediaBytes: bytes,
-          isVideo: media.name.toLowerCase().endsWith('.mp4') ||
-              media.name.toLowerCase().endsWith('.mov') ||
-              media.path.toLowerCase().contains('video'),
+          isVideo: !widget.isStoryMode ||
+              media.name.toLowerCase().endsWith('.mp4') ||
+              media.name.toLowerCase().endsWith('.mov'),
         );
       }
     } catch (e) {
@@ -477,79 +518,11 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
       _startCountdown();
       return;
     }
-    _showCaptureSelector();
-  }
-
-  void _showCaptureSelector() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: _isDarkMode ? const Color(0xFF0D171E) : Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              "اختر طريقة التصوير",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: _isDarkMode ? Colors.white : const Color(0xFF1B2820),
-              ),
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              leading: const Icon(Icons.fiber_manual_record, color: Color(0xFFFF4848), size: 28),
-              title: Text(
-                "تسجيل فيديو فوري داخل التطبيق 🔴",
-                style: TextStyle(color: _isDarkMode ? Colors.white : const Color(0xFF1B2820), fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(
-                "بدء تسجيل مباشر داخل شاشة الريلز مع العداد والمؤقت",
-                style: TextStyle(color: _isDarkMode ? Colors.white54 : Colors.black54, fontSize: 12),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                _startRecording();
-              },
-            ),
-            Divider(color: _isDarkMode ? const Color(0xFF27382D) : const Color(0xFFCBD9CF)),
-            ListTile(
-              leading: Icon(Icons.videocam_rounded, color: _isDarkMode ? const Color(0xFF8AA890) : const Color(0xFF75967E), size: 28),
-              title: Text(
-                "تصوير فيديو بكاميرا الهاتف 📹",
-                style: TextStyle(color: _isDarkMode ? Colors.white : const Color(0xFF1B2820), fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(
-                "فتح كاميرا هاتفك لتسجيل فيديو حي بدقة كاملة",
-                style: TextStyle(color: _isDarkMode ? Colors.white54 : Colors.black54, fontSize: 12),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                _captureFromDeviceCamera(video: true);
-              },
-            ),
-            Divider(color: _isDarkMode ? const Color(0xFF27382D) : const Color(0xFFCBD9CF)),
-            ListTile(
-              leading: const Icon(Icons.camera_alt_rounded, color: Colors.cyanAccent, size: 28),
-              title: Text(
-                "التقاط صورة بالكاميرا 📸",
-                style: TextStyle(color: _isDarkMode ? Colors.white : const Color(0xFF1B2820), fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(
-                "التقاط صورة مباشرة وتعديلها كقصة أو ريلز",
-                style: TextStyle(color: _isDarkMode ? Colors.white54 : Colors.black54, fontSize: 12),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                _captureFromDeviceCamera(video: false);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+    if (widget.isStoryMode) {
+      _takeLivePhoto();
+    } else {
+      _startRecording();
+    }
   }
 
   void _startCountdown() {
@@ -569,45 +542,76 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
 
       if (_currentCountdown <= 0) {
         timer.cancel();
-        _showCaptureSelector();
+        if (widget.isStoryMode) {
+          _takeLivePhoto();
+        } else {
+          _startRecording();
+        }
       }
     });
   }
 
-  void _startRecording() {
-    setState(() {
-      _isRecording = true;
-      _recordingProgressMs = 0;
-    });
+  Future<void> _startRecording() async {
+    final ctrl = _cameraController;
+    if (ctrl == null || !_cameraReady || !ctrl.value.isInitialized) {
+      await _captureFromDeviceCamera(video: true);
+      return;
+    }
 
-    const stepMs = 100;
-    _recordingTimer = Timer.periodic(const Duration(milliseconds: stepMs), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-
+    try {
+      await ctrl.startVideoRecording();
+      if (!mounted) return;
       setState(() {
-        _recordingProgressMs += stepMs;
+        _isRecording = true;
+        _recordingProgressMs = 0;
       });
 
-      if (_recordingProgressMs >= _maxDurationMs) {
-        _stopRecording();
-      }
-    });
+      const stepMs = 100;
+      _recordingTimer = Timer.periodic(const Duration(milliseconds: stepMs), (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+
+        setState(() {
+          _recordingProgressMs += stepMs;
+        });
+
+        if (_recordingProgressMs >= _maxDurationMs) {
+          _stopRecording();
+        }
+      });
+    } catch (_) {
+      await _captureFromDeviceCamera(video: true);
+    }
   }
 
-  void _stopRecording() {
+  Future<void> _stopRecording() async {
     _recordingTimer?.cancel();
+    if (!mounted) return;
     setState(() {
       _isRecording = false;
     });
 
-    _navigateToEditScreen(
-      filePath: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-      isVideo: true,
-      soundTitle: _selectedSound,
-    );
+    final ctrl = _cameraController;
+    if (ctrl != null && ctrl.value.isRecordingVideo) {
+      try {
+        final XFile recorded = await ctrl.stopVideoRecording();
+        final bytes = await recorded.readAsBytes();
+        if (!mounted) return;
+        _navigateToEditScreen(
+          filePath: recorded.path,
+          mediaBytes: bytes,
+          isVideo: true,
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("تعذر حفظ الفيديو: $e"), backgroundColor: WadiqColors.alert),
+          );
+        }
+      }
+    }
   }
 
   void _navigateToEditScreen({
@@ -636,15 +640,10 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
 
     // Color definitions based on Dark / Light Mode to 100% match user mockups
     final Color bgColor = _isDarkMode ? const Color(0xFF070E17) : const Color(0xFFF6F8F6);
-    final Color focusBoxBorder = _isDarkMode ? const Color(0xFF27382D) : const Color(0xFFDCE5DE);
-    final Color gridLineColor = _isDarkMode ? Colors.white.withOpacity(0.04) : Colors.black.withOpacity(0.03);
+    final Color gridLineColor = _isDarkMode ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.03);
 
     // Top Bar colors
     final Color closeIconColor = _isDarkMode ? Colors.white : const Color(0xFF2D4033);
-    final Color topPillBg = _isDarkMode ? const Color(0xFF0E1A14) : const Color(0xFFE3ECE5);
-    final Color topPillBorder = _isDarkMode ? const Color(0xFF334B3B) : Colors.transparent;
-    final Color topPillText = _isDarkMode ? const Color(0xFF8AA890) : const Color(0xFF2D4033);
-    final Color topPillIcon = _isDarkMode ? const Color(0xFF8AA890) : const Color(0xFF75967E);
     final Color modeBadgeBg = _isDarkMode ? const Color(0xFF0E1A14) : const Color(0xFFE8ECE8);
     final Color modeBadgeBorder = _isDarkMode ? const Color(0xFF27382D) : Colors.transparent;
     final Color modeBadgeText = _isDarkMode ? const Color(0xFF8AA890) : const Color(0xFF587661);
@@ -697,7 +696,46 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
                 child: Container(
                   color: bgColor,
                   child: Stack(
+                    fit: StackFit.expand,
                     children: [
+                      if (_cameraController != null &&
+                          _cameraReady &&
+                          _cameraController!.value.isInitialized)
+                        Positioned.fill(
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            child: SizedBox(
+                              width: _cameraController!.value.previewSize?.height ?? 1080,
+                              height: _cameraController!.value.previewSize?.width ?? 1920,
+                              child: CameraPreview(_cameraController!),
+                            ),
+                          ),
+                        )
+                      else if (_cameraError)
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.videocam_off_rounded, color: Colors.white54, size: 48),
+                              const SizedBox(height: 10),
+                              const Text(
+                                "تعذر الوصول إلى الكاميرا المباشرة",
+                                style: TextStyle(color: Colors.white70, fontSize: 13),
+                              ),
+                              const SizedBox(height: 10),
+                              TextButton.icon(
+                                onPressed: _initCamera,
+                                icon: const Icon(Icons.refresh, color: Color(0xFF1EE37E)),
+                                label: const Text("إعادة المحاولة", style: TextStyle(color: Color(0xFF1EE37E))),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        const Center(
+                          child: CircularProgressIndicator(color: Color(0xFF1EE37E), strokeWidth: 2.5),
+                        ),
+
                       // Grid helper lines
                       Column(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -712,21 +750,6 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
                           VerticalDivider(color: gridLineColor, width: 1),
                           VerticalDivider(color: gridLineColor, width: 1),
                         ],
-                      ),
-
-                      // Center viewfinder focus rounded box
-                      Center(
-                        child: Container(
-                          width: 200,
-                          height: 200,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: focusBoxBorder,
-                              width: 1.2,
-                            ),
-                            borderRadius: BorderRadius.circular(22),
-                          ),
-                        ),
                       ),
 
                       // Flash overlay if on
@@ -762,37 +785,8 @@ class _TikTokCameraScreenState extends State<TikTokCameraScreen>
                       else
                         const SizedBox(width: 48),
 
-                      // Center: Music Pill: ♪ الصوت الأصلي • ودق
-                      GestureDetector(
-                        onTap: _showSoundPicker,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: topPillBg,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: topPillBorder, width: 1),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.music_note, color: topPillIcon, size: 16),
-                              const SizedBox(width: 6),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 160),
-                                child: Text(
-                                  _selectedSound,
-                                  style: TextStyle(
-                                    color: topPillText,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      // Top Bar: Close + Mode Badge (Sound pill removed per user request)
+                      const SizedBox(width: 48),
 
                       // Left in RTL: Mode Badge (قصة (60ث) or ريلز) - also taps to toggle dark/light theme
                       GestureDetector(

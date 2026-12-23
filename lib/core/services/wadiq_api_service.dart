@@ -1004,6 +1004,32 @@ class WadiqApiService {
     return false;
   }
 
+  Future<bool> submitReport({
+    required String targetType,
+    required String targetId,
+    required String reason,
+    required String assignedTeam,
+    String reporter = 'guest',
+  }) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/reports')),
+        headers: headers,
+        body: jsonEncode({
+          'targetType': targetType,
+          'targetId': targetId,
+          'reason': reason,
+          'assignedTeam': assignedTeam,
+          'reporter': reporter,
+        }),
+      ).timeout(const Duration(seconds: 8));
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   String _mimeFromFileName(String fileName) {
     final ext = fileName.split('.').last.toLowerCase();
     switch (ext) {

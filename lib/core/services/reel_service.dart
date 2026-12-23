@@ -19,6 +19,8 @@ class ReelModel {
   int viewsCount;
   int likesCount;
   int commentsCount;
+  int repostsCount;
+  int savesCount;
   bool isLiked;
   bool isFollowing;
   bool isSaved;
@@ -39,6 +41,8 @@ class ReelModel {
     this.viewsCount = 1,
     this.likesCount = 0,
     this.commentsCount = 0,
+    this.repostsCount = 0,
+    this.savesCount = 0,
     this.isLiked = false,
     this.isFollowing = false,
     this.isSaved = false,
@@ -70,6 +74,8 @@ class ReelModel {
       viewsCount: (map['views_count'] as num?)?.toInt() ?? 1,
       likesCount: (map['likes_count'] as num?)?.toInt() ?? 0,
       commentsCount: (map['comments_count'] as num?)?.toInt() ?? 0,
+      repostsCount: (map['reposts_count'] as num?)?.toInt() ?? 0,
+      savesCount: (map['saves_count'] as num?)?.toInt() ?? 0,
       createdAt: DateTime.tryParse(map['created_at']?.toString() ?? '') ?? DateTime.now(),
     );
   }
@@ -281,9 +287,11 @@ class ReelService {
     if (_repostedReelIds.contains(reel.id)) {
       _repostedReelIds.remove(reel.id);
       reel.isReposted = false;
+      reel.repostsCount = (reel.repostsCount - 1).clamp(0, 999999);
     } else {
       _repostedReelIds.add(reel.id);
       reel.isReposted = true;
+      reel.repostsCount += 1;
       try {
         NotificationService.instance.sendNotificationToUser(
           targetUsername: reel.creatorUsername,

@@ -1083,6 +1083,28 @@ class ApiRouter {
         return true;
       }
 
+      // 20. Reports: POST /api/reports
+      if (pathname === '/api/reports' && method === 'POST') {
+        const auth = await getVerifiedAuth(req);
+        const body = await readJsonBody(req);
+        const targetType = String(body.targetType || '').trim();
+        const targetId = String(body.targetId || '').trim();
+        const reason = String(body.reason || '').trim();
+        if (!targetType || !targetId || !reason) {
+          sendJson(res, 400, { ok: false, error: 'بيانات البلاغ غير مكتملة.' });
+          return true;
+        }
+        const report = await adminManager.addReport({
+          targetType,
+          targetId,
+          reason,
+          assignedTeam: body.assignedTeam || 'Team Ashura',
+          reporter: auth ? auth.username : (body.reporter || 'guest'),
+        });
+        sendJson(res, 200, { ok: true, report });
+        return true;
+      }
+
       // Route not handled
       sendJson(res, 404, { error: `Endpoint not found: ${pathname}` });
       return true;

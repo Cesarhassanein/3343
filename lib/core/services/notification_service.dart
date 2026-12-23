@@ -1,5 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'auth_service.dart';
 import 'wadiq_api_service.dart';
 import 'chat_service.dart';
@@ -53,11 +54,11 @@ class WadiqNotification {
       case 'follow':
         return Colors.greenAccent;
       case 'repost':
-        return const Color(0xFFFF6B35);
+        return const Color(0xFF1EE37E);
       case 'post_update':
-        return const Color(0xFFFF9E00);
+        return const Color(0xFF109F6B);
       default:
-        return const Color(0xFFFF6B35);
+        return const Color(0xFF109F6B);
     }
   }
 }
@@ -96,10 +97,12 @@ class NotificationService {
   }
 
   Future<bool> requestSystemNotificationsPermission() async {
+    if (kIsWeb) return true;
     try {
-      const channel = MethodChannel('com.wadiq.app/notifications');
-      final granted = await channel.invokeMethod<bool>('requestPermission');
-      return granted == true;
+      final status = await Permission.notification.status;
+      if (status.isGranted) return true;
+      final res = await Permission.notification.request();
+      return res.isGranted;
     } catch (_) {
       return false;
     }

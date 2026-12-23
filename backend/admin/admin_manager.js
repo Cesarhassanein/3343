@@ -9,6 +9,7 @@ const chatManager = require('../chat/chat_manager');
 const FLAGS_PATH = path.join(config.cache.dir, 'feature_flags.json');
 const BANNED_USERS_PATH = path.join(config.cache.dir, 'banned_users.json');
 const AUDIT_LOGS_PATH = path.join(config.cache.dir, 'admin_audit_logs.json');
+const REPORTS_PATH = path.join(config.cache.dir, 'moderation_reports.json');
 
 const DEFAULT_FLAGS = {
   messaging: true,
@@ -24,6 +25,7 @@ class AdminManager {
     this.flags = { ...DEFAULT_FLAGS };
     this.userStatuses = {}; // username -> { status: 'active'|'banned'|'suspended', reason, updatedAt }
     this.auditLogs = [];
+    this.localReports = [];
     this._loadState();
   }
 
@@ -44,6 +46,12 @@ class AdminManager {
       if (fs.existsSync(AUDIT_LOGS_PATH)) {
         const raw = JSON.parse(fs.readFileSync(AUDIT_LOGS_PATH, 'utf8'));
         if (Array.isArray(raw)) this.auditLogs = raw;
+      }
+    } catch (_) {}
+    try {
+      if (fs.existsSync(REPORTS_PATH)) {
+        const raw = JSON.parse(fs.readFileSync(REPORTS_PATH, 'utf8'));
+        if (Array.isArray(raw)) this.localReports = raw;
       }
     } catch (_) {}
   }
@@ -238,13 +246,52 @@ class AdminManager {
     return this.userStatuses[clean];
   }
 
-  async listReports() {
-    if (!supabaseAdmin.isConfigured) return [];
+  async addReport({ targetType, targetId, reason, assignedTeam, reporter }) {
+    const report = {
+      id: `rep_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      target_type: String(targetType || 'post'),
+      target_id: String(targetId || ''),
+      reason: String(reason || ''),
+      team_assigned: String(assignedTeam || 'Team Ashura'),
+      reported_by: String(reporter || 'anonymous'),
+      created_at: new Date().toISOString(),
+      status: 'pending',
+    };
+
+    this.localReports.unshift(report);
+    if (this.localReports.length > 500) this.localReports = this.localReports.slice(0, 500);
     try {
-      return await supabaseAdmin.select('moderation_reports', 'order=created_at.desc&limit=100&select=*');
-    } catch (_) {
-      return [];
+      fs.mkdirSync(path.dirname(REPORTS_PATH), { recursive: true });
+      fs.writeFileSync(REPORTS_PATH, JSON.stringify(this.localReports, null, 2));
+    } catch (_) {}
+
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    if (supabaseAdmin.isConfigured && uuidRegex.test(report.target_id)) {
+      try {
+        await supabaseAdmin.insert('moderation_reports', {
+          target_type: report.target_type,
+          target_id: report.target_id,
+          reason: report.reason,
+          team_assigned: report.team_assigned,
+          reported_by: uuidRegex.test(report.reported_by) ? report.reported_by : null,
+        });
+      } catch (_) {}
     }
+
+    return report;
+  }
+
+  async listReports() {
+    let remote = [];
+    if (supabaseAdmin.isConfigured) {
+      try {
+        const rows = await supabaseAdmin.select('moderation_reports', 'order=created_at.desc&limit=100&select=*');
+        if (Array.isArray(rows)) remote = rows;
+      } catch (_) {}
+    }
+    const merged = [...this.localReports, ...remote];
+    merged.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+    return merged.slice(0, 200);
   }
 
   async listPosts() {

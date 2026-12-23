@@ -1,9 +1,10 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../../../core/theme/wadiq_colors.dart';
-import '../../../../core/theme/wadiq_typography.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../../../../core/services/auth_service.dart';
+import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
 import '../widgets/audience_selection_sheet.dart';
 import '../widgets/comments_privacy_sheet.dart';
@@ -63,12 +64,10 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
     }
 
     final queryZoom = uri.queryParameters['zoom'];
-    if (queryZoom == 'max' || queryZoom == 'true') {
-      _isZoomed = true;
-    } else if (queryZoom == 'min' || queryZoom == 'false') {
+    if (queryZoom == 'min' || queryZoom == 'false') {
       _isZoomed = false;
     } else {
-      _isZoomed = widget.initialZoomed ?? false;
+      _isZoomed = widget.initialZoomed ?? true;
     }
 
     _contentController.addListener(() => setState(() {}));
@@ -82,17 +81,22 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
 
   Future<void> _pickImageFromGallery() async {
     try {
-      final img = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 80,
+      if (!kIsWeb) {
+        await Permission.photos.request();
+      }
+      final imgs = await _picker.pickMultiImage(
+        imageQuality: 85,
         maxWidth: 1440,
         maxHeight: 1440,
       );
-      if (img != null) {
-        final bytes = await img.readAsBytes();
+      if (imgs.isNotEmpty) {
+        final List<Uint8List> loaded = [];
+        for (final img in imgs) {
+          loaded.add(await img.readAsBytes());
+        }
         if (!mounted) return;
         setState(() {
-          _imagesBytes.add(bytes);
+          _imagesBytes.addAll(loaded);
           _isZoomed = true;
         });
       }
@@ -261,9 +265,42 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
                       "استخدام موقعك الحالي المكتشف",
                       style: TextStyle(color: _isDarkMode ? Colors.white60 : Colors.black54, fontSize: 12),
                     ),
-                    onTap: () {
-                      setState(() => _selectedLocation = "موقعي الحالي • بغداد، العراق 🛰️");
-                      Navigator.pop(ctx);
+                    onTap: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      try {
+                        bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+                        if (!serviceEnabled) {
+                          messenger.showSnackBar(
+                            const SnackBar(content: Text("يرجى تفعيل خدمة الموقع (GPS) على الجهاز")),
+                          );
+                          return;
+                        }
+                        LocationPermission perm = await Geolocator.checkPermission();
+                        if (perm == LocationPermission.denied) {
+                          perm = await Geolocator.requestPermission();
+                        }
+                        if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+                          messenger.showSnackBar(
+                            const SnackBar(content: Text("تم رفض صلاحية الموقع. يرجى السماح بها من الإعدادات.")),
+                          );
+                          return;
+                        }
+                        final pos = await Geolocator.getCurrentPosition(
+                          locationSettings: const LocationSettings(
+                            accuracy: LocationAccuracy.medium,
+                            timeLimit: Duration(seconds: 8),
+                          ),
+                        );
+                        final lat = pos.latitude.toStringAsFixed(4);
+                        final lng = pos.longitude.toStringAsFixed(4);
+                        if (!mounted) return;
+                        setState(() => _selectedLocation = "موقعي الحالي ($lat, $lng) 📍");
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      } catch (e) {
+                        messenger.showSnackBar(
+                          SnackBar(content: Text("تعذر تحديد الموقع الحالي: $e")),
+                        );
+                      }
                     },
                   ),
                   const SizedBox(height: 12),
@@ -585,24 +622,20 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
                           : [const Color(0xFF70987A), const Color(0xFF8EB598)],
                     ),
                   ),
-                  child: const Center(
-                    child: Text(
-                      "ط",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 52,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                  child: WadiqAvatar(
+                    fallbackInitial: AuthService.instance.currentUser.fullName.isNotEmpty
+                        ? AuthService.instance.currentUser.fullName[0]
+                        : 'و',
+                    avatarUrl: AuthService.instance.currentUser.avatarUrl,
+                    radius: 50,
                   ),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 14),
-          // Text: طالب جامعي
           Text(
-            "طالب جامعي",
+            AuthService.instance.currentUser.fullName,
             style: TextStyle(
               color: titleColor,
               fontSize: 22,
@@ -666,7 +699,6 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Compact Avatar (Rightmost in RTL)
               Container(
                 width: 46,
                 height: 46,
@@ -675,27 +707,12 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
                   border: Border.all(color: cardBorder, width: 1.5),
                 ),
                 padding: const EdgeInsets.all(2),
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: _isDarkMode
-                          ? [const Color(0xFF385744), const Color(0xFF557B62)]
-                          : [const Color(0xFF70987A), const Color(0xFF8EB598)],
-                    ),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      "ط",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
+                child: WadiqAvatar(
+                  fallbackInitial: AuthService.instance.currentUser.fullName.isNotEmpty
+                      ? AuthService.instance.currentUser.fullName[0]
+                      : 'و',
+                  avatarUrl: AuthService.instance.currentUser.avatarUrl,
+                  radius: 21,
                 ),
               ),
               const SizedBox(width: 12),
@@ -705,7 +722,7 @@ class _FacebookPostComposerScreenState extends State<FacebookPostComposerScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    "طالب جامعي",
+                    AuthService.instance.currentUser.fullName,
                     style: TextStyle(
                       color: titleColor,
                       fontSize: 16,

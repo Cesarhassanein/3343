@@ -8,6 +8,7 @@ import '../../../../core/services/story_service.dart';
 import '../../../../core/services/wadiq_api_service.dart';
 import '../../../../core/widgets/wadiq_avatar.dart';
 import '../../../creation/presentation/widgets/friends_picker_sheet.dart';
+import '../../../moderation/presentation/widgets/moderation_report_dialog.dart';
 import '../../../profile/presentation/screens/user_profile_screen.dart';
 import '../widgets/story_activity_sheet.dart';
 import 'story_settings_screen.dart';
@@ -496,6 +497,11 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
                                   ),
                                 ),
                                 const Spacer(),
+                                if (!_isOwner)
+                                  IconButton(
+                                    icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+                                    onPressed: _openViewerMoreMenu,
+                                  ),
                                 IconButton(
                                   icon: const Icon(Icons.close_rounded, color: Colors.white),
                                   onPressed: () {
@@ -597,51 +603,54 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
                       )
                     : Row(
                         children: [
-                          if (s.commentsEnabled)
-                            Expanded(
-                              child: Container(
-                                height: 42,
-                                padding: const EdgeInsets.symmetric(horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: _bgGreen,
-                                  borderRadius: BorderRadius.circular(22),
-                                  border: Border.all(color: _accentGreen.withValues(alpha: 0.4)),
-                                ),
-                                child: TextField(
-                                  controller: _replyCtrl,
-                                  onTap: _pauseTimer,
-                                  onSubmitted: (val) async {
-                                    if (val.trim().isNotEmpty) {
-                                      await StoryService.instance.addComment(s, val);
-                                      _replyCtrl.clear();
-                                      if (mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(
-                                            content: Text('تم إرسال تعليقك ✓'),
-                                            backgroundColor: _accentGreen,
-                                          ),
-                                        );
-                                      }
-                                    }
-                                    _resumeTimer();
-                                  },
-                                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                                  decoration: InputDecoration(
-                                    hintText: 'اكتب شيئاً...',
-                                    hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13),
-                                    border: InputBorder.none,
-                                  ),
-                                ),
+                          // 1. Send direct message to story owner
+                          Expanded(
+                            child: Container(
+                              height: 42,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              decoration: BoxDecoration(
+                                color: _bgGreen,
+                                borderRadius: BorderRadius.circular(22),
+                                border: Border.all(color: _accentGreen.withValues(alpha: 0.4)),
                               ),
-                            )
-                          else
-                            Expanded(
-                              child: Text(
-                                'التعليقات متوقفة على هذه القصة',
-                                style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+                              child: TextField(
+                                controller: _replyCtrl,
+                                onTap: _pauseTimer,
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (val) async {
+                                  final msg = val.trim();
+                                  if (msg.isNotEmpty) {
+                                    final messenger = ScaffoldMessenger.of(context);
+                                    await ChatService.instance.sendMessage(
+                                      conversationId: 'dm_${s.authorUsername}',
+                                      recipientUsername: s.authorUsername,
+                                      content: 'رد على قصتك: $msg',
+                                      mediaUrl: s.mediaUrl,
+                                      mediaType: s.mediaUrl != null ? 'image' : null,
+                                    );
+                                    _replyCtrl.clear();
+                                    if (mounted) {
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text('تم إرسال رسالتك إلى @${s.authorUsername} ✓'),
+                                          backgroundColor: _accentGreen,
+                                        ),
+                                      );
+                                    }
+                                  }
+                                  _resumeTimer();
+                                },
+                                style: const TextStyle(color: Colors.white, fontSize: 13),
+                                decoration: InputDecoration(
+                                  hintText: 'إرسال رسالة...',
+                                  hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.60), fontSize: 13),
+                                  border: InputBorder.none,
+                                ),
                               ),
                             ),
-                          const SizedBox(width: 8),
+                          ),
+                          const SizedBox(width: 6),
+                          // 2. React (Heart)
                           IconButton(
                             icon: Icon(
                               isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -653,6 +662,12 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
                               if (mounted) setState(() {});
                             },
                           ),
+                          // 3. Comment on story
+                          IconButton(
+                            icon: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.white),
+                            onPressed: () => _openStoryCommentsSheet(s),
+                          ),
+                          // 4. Save & Share story
                           IconButton(
                             icon: Icon(
                               isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
@@ -665,7 +680,7 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
                           ),
                           IconButton(
                             icon: const Icon(Icons.send_outlined, color: Colors.white),
-                            onPressed: _openSendToFriends,
+                            onPressed: _openViewerShareSheet,
                           ),
                         ],
                       ),
@@ -675,6 +690,292 @@ class _StoryViewerScreenState extends State<StoryViewerScreen>
         ),
       ),
     );
+  }
+
+  Future<void> _openViewerMoreMenu() async {
+    _pauseTimer();
+    final s = _currentStory;
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: _cardGreen,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'حول هذه القصة',
+                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  decoration: BoxDecoration(
+                    color: _bgGreen,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.report_gmailerrorred_rounded, color: Color(0xFFEF4444)),
+                        title: const Text('إبلاغ', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          ModerationReportDialog.show(
+                            context,
+                            targetType: 'story',
+                            targetTitle: 'قصة @${s.authorUsername}',
+                            targetId: s.id,
+                          );
+                        },
+                      ),
+                      const Divider(height: 1, color: Colors.white10),
+                      ListTile(
+                        leading: const Icon(Icons.notifications_off_outlined, color: Colors.white70),
+                        title: const Text('كتم قصص هذا الحساب', style: TextStyle(color: Colors.white)),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('تم كتم قصص @${s.authorUsername}'),
+                              backgroundColor: _accentGreen,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    _resumeTimer();
+  }
+
+  Future<void> _openStoryCommentsSheet(StoryModel s) async {
+    _pauseTimer();
+    final ctrl = TextEditingController();
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) {
+          final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: Container(
+              height: MediaQuery.of(ctx).size.height * 0.65 + bottomInset,
+              padding: EdgeInsets.only(bottom: bottomInset),
+              decoration: const BoxDecoration(
+                color: _bgGreen,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'تعليقات القصة (${s.comments.length})',
+                          style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.bold),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: Colors.white10),
+                  Expanded(
+                    child: s.comments.isEmpty
+                        ? Center(
+                            child: Text(
+                              s.commentsEnabled
+                                  ? 'لا توجد تعليقات بعد. كن أول من يعلق!'
+                                  : 'التعليقات متوقفة على هذه القصة',
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13.5),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(14),
+                            itemCount: s.comments.length,
+                            itemBuilder: (_, i) {
+                              final c = s.comments[i];
+                              final uname = (c['username'] ?? 'user').toString();
+                              final name = (c['name'] ?? uname).toString();
+                              final text = (c['text'] ?? '').toString();
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    WadiqAvatar(
+                                      fallbackInitial: name.isNotEmpty ? name[0] : 'و',
+                                      avatarUrl: c['avatarUrl']?.toString(),
+                                      radius: 16,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '@$uname',
+                                            style: const TextStyle(
+                                              color: _accentGreen,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            text,
+                                            style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  if (s.commentsEnabled)
+                    Container(
+                      color: _cardGreen,
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
+                      child: SafeArea(
+                        top: false,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14),
+                                decoration: BoxDecoration(
+                                  color: _bgGreen,
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(color: _accentGreen.withValues(alpha: 0.4)),
+                                ),
+                                child: TextField(
+                                  controller: ctrl,
+                                  style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                                  decoration: InputDecoration(
+                                    hintText: 'أضف تعليقاً على القصة...',
+                                    hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 13),
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            GestureDetector(
+                              onTap: () async {
+                                final t = ctrl.text.trim();
+                                if (t.isEmpty) return;
+                                await StoryService.instance.addComment(s, t);
+                                ctrl.clear();
+                                setModalState(() {});
+                                if (mounted) setState(() {});
+                              },
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: const BoxDecoration(color: _accentGreen, shape: BoxShape.circle),
+                                child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 20),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    _resumeTimer();
+  }
+
+  Future<void> _openViewerShareSheet() async {
+    _pauseTimer();
+    final s = _currentStory;
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: _cardGreen,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              const Text('مشاركة القصة', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              ListTile(
+                leading: const Icon(Icons.send_rounded, color: _accentGreen),
+                title: const Text('إرسال إلى أصدقاء داخل ودق', style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _openSendToFriends();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.link_rounded, color: _accentGreen),
+                title: const Text('نسخ رابط القصة للمشاركة خارج التطبيق', style: TextStyle(color: Colors.white)),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final url = 'https://3343-rosy.vercel.app/story/${s.id}';
+                  await Clipboard.setData(ClipboardData(text: url));
+                  await StoryService.instance.recordShare(s);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('تم نسخ رابط القصة ✓'), backgroundColor: _accentGreen),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    _resumeTimer();
   }
 
   Widget _buildOwnerBtn({

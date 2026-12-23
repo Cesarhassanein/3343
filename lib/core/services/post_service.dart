@@ -29,6 +29,7 @@ class PostModel {
   bool isFollowedPost;
   String? userReaction; // 'like', 'love', 'insightful', 'clap', 'laugh', 'sad'
   final List<Map<String, dynamic>> commentsList;
+  final bool hasAiLabel;
   final DateTime createdAt;
   final DateTime expiresAt;
 
@@ -54,6 +55,7 @@ class PostModel {
     this.isFollowedPost = false,
     this.userReaction,
     List<Map<String, dynamic>>? commentsList,
+    this.hasAiLabel = false,
     required this.createdAt,
     required this.expiresAt,
   })  : pollVotes = pollVotes ?? {},
@@ -125,6 +127,7 @@ class PostModel {
     'reposts_count': repostsCount,
     'bookmarks_count': bookmarksCount,
     'user_reaction': userReaction,
+    'has_ai_label': hasAiLabel,
     'created_at': createdAt.toIso8601String(),
     'expires_at': expiresAt.toIso8601String(),
   };
@@ -160,6 +163,7 @@ class PostModel {
       repostsCount: (map['reposts_count'] as num?)?.toInt() ?? 0,
       bookmarksCount: (map['bookmarks_count'] as num?)?.toInt() ?? 0,
       userReaction: map['user_reaction']?.toString(),
+      hasAiLabel: map['has_ai_label'] == true || map['has_ai_label']?.toString() == 'true',
       createdAt: created,
       expiresAt: expires,
     );
@@ -575,6 +579,7 @@ class PostService {
     List<String> mediaUrls = const [],
     String? pollQuestion,
     List<String> pollOptions = const [],
+    bool hasAiLabel = false,
   }) async {
     final user = AuthService.instance.currentUser;
     final now = DateTime.now();
@@ -598,6 +603,7 @@ class PostService {
       pollQuestion: pollQuestion,
       pollOptions: pollOptions,
       pollVotes: initialVotes,
+      hasAiLabel: hasAiLabel,
       createdAt: now,
       expiresAt: expires,
     );
@@ -640,6 +646,7 @@ class PostService {
         'likes_count': p.likesCount,
         'comments_count': p.commentsCount,
         'reposts_count': p.repostsCount,
+        'has_ai_label': p.hasAiLabel,
         'created_at': p.createdAt.toIso8601String(),
         'expires_at': p.expiresAt.toIso8601String(),
       }).toList();

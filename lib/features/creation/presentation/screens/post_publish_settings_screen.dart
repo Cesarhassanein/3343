@@ -1,11 +1,9 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import '../../../../core/theme/wadiq_colors.dart';
 import '../../../../core/services/post_service.dart';
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/services/wadiq_api_service.dart';
-import '../../../../core/services/reel_service.dart';
+import '../../../../core/services/story_service.dart';
 import '../../../auth/presentation/screens/register_screen.dart';
 import '../widgets/audience_selection_sheet.dart';
 import '../widgets/comments_privacy_sheet.dart';
@@ -128,10 +126,19 @@ class _PostPublishSettingsScreenState extends State<PostPublishSettingsScreen> {
       builder: (ctx, child) {
         return Theme(
           data: (_isDarkMode ? ThemeData.dark() : ThemeData.light()).copyWith(
-            colorScheme: ColorScheme.dark(
-              primary: _isDarkMode ? const Color(0xFF8AA890) : const Color(0xFF759D80),
-              surface: _isDarkMode ? const Color(0xFF0D1813) : Colors.white,
-            ),
+            colorScheme: _isDarkMode
+                ? const ColorScheme.dark(
+                    primary: Color(0xFF1EE37E),
+                    onPrimary: Color(0xFF0C1D1D),
+                    surface: Color(0xFF0D2321),
+                    onSurface: Colors.white,
+                  )
+                : const ColorScheme.light(
+                    primary: Color(0xFF109F6B),
+                    onPrimary: Colors.white,
+                    surface: Colors.white,
+                    onSurface: Color(0xFF0C1D1D),
+                  ),
           ),
           child: child!,
         );
@@ -145,10 +152,19 @@ class _PostPublishSettingsScreenState extends State<PostPublishSettingsScreen> {
         builder: (ctx, child) {
           return Theme(
             data: (_isDarkMode ? ThemeData.dark() : ThemeData.light()).copyWith(
-              colorScheme: ColorScheme.dark(
-                primary: _isDarkMode ? const Color(0xFF8AA890) : const Color(0xFF759D80),
-                surface: _isDarkMode ? const Color(0xFF0D1813) : Colors.white,
-              ),
+              colorScheme: _isDarkMode
+                  ? const ColorScheme.dark(
+                      primary: Color(0xFF1EE37E),
+                      onPrimary: Color(0xFF0C1D1D),
+                      surface: Color(0xFF0D2321),
+                      onSurface: Colors.white,
+                    )
+                  : const ColorScheme.light(
+                      primary: Color(0xFF109F6B),
+                      onPrimary: Colors.white,
+                      surface: Colors.white,
+                      onSurface: Color(0xFF0C1D1D),
+                    ),
             ),
             child: child!,
           );
@@ -200,6 +216,7 @@ class _PostPublishSettingsScreenState extends State<PostPublishSettingsScreen> {
     final loc = widget.location;
     final tagged = widget.taggedFriends;
     final shareStory = _shareToStory;
+    final aiLabel = _aiLabel;
     final scheduled = _scheduledDateTime;
     final messenger = ScaffoldMessenger.of(context);
 
@@ -274,13 +291,14 @@ class _PostPublishSettingsScreenState extends State<PostPublishSettingsScreen> {
         final ok = await PostService.instance.createPost(
           content: formattedContent,
           mediaUrls: mediaUrls,
+          hasAiLabel: aiLabel,
         );
 
-        if (ok && shareStory && mediaUrls.isNotEmpty) {
+        if (ok && shareStory) {
           try {
-            await ReelService.instance.createReel(
-              videoUrl: mediaUrls.first,
-              caption: "مشاركة من المنشور 📝:\n$formattedContent",
+            await StoryService.instance.addStory(
+              text: formattedContent.isNotEmpty ? formattedContent : "مشاركة من منشور",
+              imageBytes: imagesToUpload.isNotEmpty ? imagesToUpload.first : null,
             );
           } catch (_) {}
         }

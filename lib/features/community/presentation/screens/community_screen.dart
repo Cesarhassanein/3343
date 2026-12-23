@@ -914,13 +914,44 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        Text(
-                          _formatPostDate(post.createdAt),
-                          textDirection: TextDirection.rtl,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.80),
-                            fontSize: 11.5,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _formatPostDate(post.createdAt),
+                              textDirection: TextDirection.rtl,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.80),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                            if (post.hasAiLabel) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: _brightGreen.withValues(alpha: 0.20),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: _brightGreen.withValues(alpha: 0.65), width: 0.7),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.auto_awesome_rounded, color: _brightGreen, size: 10),
+                                    const SizedBox(width: 3),
+                                    const Text(
+                                      'AI',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                     ),

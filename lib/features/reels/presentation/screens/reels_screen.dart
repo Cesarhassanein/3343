@@ -1930,25 +1930,25 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
               ),
             ),
 
-          // Centered Ultra-Transparent Right-Edge Glass Action Dock (matching Home feed)
+          // Centered Ultra-Transparent, Slightly Larger Right-Edge Glass Action Dock
           Positioned(
             right: 0,
             top: 0,
             bottom: 0,
             child: Center(
               child: ClipRRect(
-                borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(30)),
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
                     decoration: BoxDecoration(
-                      borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
-                      color: Colors.white.withValues(alpha: 0.05),
+                      borderRadius: const BorderRadius.horizontal(left: Radius.circular(30)),
+                      color: Colors.white.withValues(alpha: 0.02),
                       border: Border(
-                        top: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
-                        left: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
-                        bottom: BorderSide(color: Colors.white.withValues(alpha: 0.16), width: 0.6),
+                        top: BorderSide(color: Colors.white.withValues(alpha: 0.20), width: 0.6),
+                        left: BorderSide(color: Colors.white.withValues(alpha: 0.20), width: 0.6),
+                        bottom: BorderSide(color: Colors.white.withValues(alpha: 0.20), width: 0.6),
                       ),
                     ),
                     child: Column(
@@ -1956,31 +1956,56 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
                       children: [
                         _buildGlassReelAction(
                           icon: reel.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                          color: reel.isLiked ? _wadiqGreen : Colors.white.withValues(alpha: 0.94),
+                          color: reel.isLiked ? _wadiqGreen : Colors.white.withValues(alpha: 0.96),
+                          count: _formatCount(reel.likesCount),
                           isActive: reel.isLiked,
                           onTap: () => setState(() => ReelService.instance.toggleLike(reel)),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         _buildGlassReelAction(
                           icon: reel.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                          color: reel.isSaved ? _wadiqGreen : Colors.white.withValues(alpha: 0.94),
+                          color: reel.isSaved ? _wadiqGreen : Colors.white.withValues(alpha: 0.96),
+                          count: _formatCount(reel.savesCount > 0 ? reel.savesCount : (reel.isSaved ? 1 : 0)),
                           isActive: reel.isSaved,
                           onTap: () => _saveReel(reel),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         _buildGlassReelAction(
                           customPainter: _ReelExactChatBubblePainter(
-                            color: Colors.white.withValues(alpha: 0.94),
+                            color: Colors.white.withValues(alpha: 0.96),
                           ),
-                          color: Colors.white.withValues(alpha: 0.94),
+                          color: Colors.white.withValues(alpha: 0.96),
+                          count: _formatCount(reel.commentsCount),
                           onTap: () => _showCommentsSheet(context, reel),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
+                        _buildGlassReelAction(
+                          icon: Icons.repeat_rounded,
+                          color: reel.isReposted ? _wadiqGreen : Colors.white.withValues(alpha: 0.96),
+                          count: _formatCount(reel.repostsCount),
+                          isActive: reel.isReposted,
+                          onTap: () async {
+                            await ReelService.instance.toggleRepost(reel);
+                            if (!mounted) return;
+                            setState(() {});
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  reel.isReposted ? 'تمت إعادة نشر الريلز ✓' : 'تم إلغاء إعادة النشر',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                ),
+                                backgroundColor: const Color(0xFF0D2321),
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 10),
                         _buildGlassReelAction(
                           customPainter: _ReelExactForwardSharePainter(
-                            color: Colors.white.withValues(alpha: 0.94),
+                            color: Colors.white.withValues(alpha: 0.96),
                           ),
-                          color: Colors.white.withValues(alpha: 0.94),
+                          color: Colors.white.withValues(alpha: 0.96),
                           onTap: () => _shareReel(reel),
                         ),
                       ],
@@ -2328,31 +2353,49 @@ class _ReelsScreenState extends State<ReelsScreen> with TickerProviderStateMixin
     CustomPainter? customPainter,
     required Color color,
     required VoidCallback onTap,
+    String? count,
     bool isActive = false,
   }) {
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: isActive
-              ? _wadiqGreen.withValues(alpha: 0.14)
-              : Colors.white.withValues(alpha: 0.06),
-          border: Border.all(
-            color: isActive
-                ? _wadiqGreen.withValues(alpha: 0.34)
-                : Colors.white.withValues(alpha: 0.18),
-            width: 0.6,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isActive
+                  ? _wadiqGreen.withValues(alpha: 0.14)
+                  : Colors.white.withValues(alpha: 0.03),
+              border: Border.all(
+                color: isActive
+                    ? _wadiqGreen.withValues(alpha: 0.40)
+                    : Colors.white.withValues(alpha: 0.24),
+                width: 0.65,
+              ),
+            ),
+            child: Center(
+              child: customPainter != null
+                  ? CustomPaint(size: const Size(20, 20), painter: customPainter)
+                  : Icon(icon, color: color, size: 20),
+            ),
           ),
-        ),
-        child: Center(
-          child: customPainter != null
-              ? CustomPaint(size: const Size(18, 18), painter: customPainter)
-              : Icon(icon, color: color, size: 18),
-        ),
+          if (count != null) ...[
+            const SizedBox(height: 2.5),
+            Text(
+              count,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
