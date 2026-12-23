@@ -1210,6 +1210,85 @@ class WadiqApiService {
     } catch (_) {}
     return 1;
   }
+
+  // --- WADIQ RECOMMENDATION ENGINE INTEGRATION ---
+  Future<List<String>> fetchRecommendedPostIds(String viewerUsername, {int limit = 60}) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/recommendations/posts')),
+        headers: headers,
+        body: jsonEncode({'viewerId': viewerUsername, 'limit': limit}),
+      ).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        final items = json['items'] as List<dynamic>? ?? [];
+        return items.map((e) => (e as Map)['id']?.toString() ?? '').where((id) => id.isNotEmpty).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<List<String>> fetchRecommendedReelIds(String viewerUsername, {int limit = 40}) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/recommendations/reels')),
+        headers: headers,
+        body: jsonEncode({'viewerId': viewerUsername, 'limit': limit}),
+      ).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        final items = json['items'] as List<dynamic>? ?? [];
+        return items.map((e) => (e as Map)['id']?.toString() ?? '').where((id) => id.isNotEmpty).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchRecommendedAccounts(String viewerUsername, {int limit = 10}) async {
+    try {
+      final headers = await _authHeaders();
+      final res = await http.post(
+        Uri.parse(_url('/api/recommendations/accounts')),
+        headers: headers,
+        body: jsonEncode({'viewerId': viewerUsername, 'limit': limit}),
+      ).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body) as Map<String, dynamic>;
+        final list = json['suggestions'] as List<dynamic>? ?? [];
+        return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  void sendRecommendationSignal({
+    required String userId,
+    required String type,
+    String? itemId,
+    String? targetUserId,
+    double? watchPercent,
+    bool replayed = false,
+  }) {
+    () async {
+      try {
+        final headers = await _authHeaders();
+        await http.post(
+          Uri.parse(_url('/api/recommendations/signal')),
+          headers: headers,
+          body: jsonEncode({
+            'userId': userId,
+            'type': type,
+            if (itemId != null) 'itemId': itemId,
+            if (targetUserId != null) 'targetUserId': targetUserId,
+            if (watchPercent != null) 'watchPercent': watchPercent,
+            'replayed': replayed,
+          }),
+        ).timeout(const Duration(seconds: 4));
+      } catch (_) {}
+    }();
+  }
 }
 
 /// Result from a successful media upload

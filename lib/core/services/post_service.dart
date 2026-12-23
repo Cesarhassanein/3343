@@ -336,6 +336,11 @@ class PostService {
   void markNotInterested(String postId) {
     _hiddenPostIds.add(postId);
     _saveHiddenPosts();
+    WadiqApiService.instance.sendRecommendationSignal(
+      userId: AuthService.instance.currentUser.username,
+      type: 'not_interested',
+      itemId: postId,
+    );
   }
 
   void markInterested(String postId) {
@@ -531,6 +536,26 @@ class PostService {
 
           // Filter out blocked users and hidden posts
           final visible = combined.where((p) => !_blockedUsernames.contains(p.authorUsername.toLowerCase()) && !_hiddenPostIds.contains(p.id)).toList();
+
+          // Personalize order using Wadiq Recommendation Engine
+          try {
+            final rankedIds = await WadiqApiService.instance.fetchRecommendedPostIds(me.username);
+            if (rankedIds.isNotEmpty) {
+              final rankIndex = <String, int>{};
+              for (int i = 0; i < rankedIds.length; i++) {
+                rankIndex[rankedIds[i]] = i;
+              }
+              visible.sort((a, b) {
+                final ia = rankIndex[a.id];
+                final ib = rankIndex[b.id];
+                if (ia != null && ib != null) return ia.compareTo(ib);
+                if (ia != null) return -1;
+                if (ib != null) return 1;
+                return b.createdAt.compareTo(a.createdAt);
+              });
+            }
+          } catch (_) {}
+
           _cachedFeedPosts
             ..clear()
             ..addAll(visible.take(30));
@@ -827,6 +852,12 @@ class PostService {
 
     // Call backend API
     WadiqApiService.instance.reactToPost(post.id, reaction);
+    WadiqApiService.instance.sendRecommendationSignal(
+      userId: user.username,
+      type: post.isLiked ? 'like' : 'unlike',
+      itemId: post.id,
+      targetUserId: post.authorUsername,
+    );
     WadiqApiService.instance.logTelegramEvent(
       channelKey: TelegramStorageChannels.postInteractions,
       summary: post.isLiked ? 'تفاعل ($reaction) على منشور' : 'إلغاء تفاعل على منشور',
@@ -854,6 +885,14 @@ class PostService {
     }
     _postBookmarksCountOverrides[post.id] = post.bookmarksCount;
     _saveBookmarkedPosts();
+    if (post.isBookmarked) {
+      WadiqApiService.instance.sendRecommendationSignal(
+        userId: AuthService.instance.currentUser.username,
+        type: 'bookmark',
+        itemId: post.id,
+        targetUserId: post.authorUsername,
+      );
+    }
     SharedPreferences.getInstance().then((prefs) {
       prefs.setString('wadiq_post_bookmarks_counts', jsonEncode(_postBookmarksCountOverrides));
     }).catchError((_) {});
@@ -886,6 +925,14 @@ class PostService {
 
     _postRepostsCountOverrides[post.id] = post.repostsCount;
     _saveRepostedPosts();
+    if (post.isReposted) {
+      WadiqApiService.instance.sendRecommendationSignal(
+        userId: user.username,
+        type: 'repost',
+        itemId: post.id,
+        targetUserId: post.authorUsername,
+      );
+    }
 
     // Call backend API
     WadiqApiService.instance.repostPost(post.id);

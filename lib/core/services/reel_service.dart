@@ -412,6 +412,27 @@ class ReelService {
           }
         } catch (_) {}
 
+        // Personalize Reels order using Wadiq Recommendation Engine
+        try {
+          final rankedIds = await WadiqApiService.instance.fetchRecommendedReelIds(
+            AuthService.instance.currentUser.username,
+          );
+          if (rankedIds.isNotEmpty) {
+            final rankIndex = <String, int>{};
+            for (int i = 0; i < rankedIds.length; i++) {
+              rankIndex[rankedIds[i]] = i;
+            }
+            combined.sort((a, b) {
+              final ia = rankIndex[a.id];
+              final ib = rankIndex[b.id];
+              if (ia != null && ib != null) return ia.compareTo(ib);
+              if (ia != null) return -1;
+              if (ib != null) return 1;
+              return b.createdAt.compareTo(a.createdAt);
+            });
+          }
+        } catch (_) {}
+
         return combined;
       } catch (e) {
         debugPrint('Error fetching reels: $e');
@@ -525,6 +546,13 @@ class ReelService {
     if (_viewedReelIds.contains(reel.id)) return;
     _viewedReelIds.add(reel.id);
     reel.viewsCount += 1;
+    WadiqApiService.instance.sendRecommendationSignal(
+      userId: AuthService.instance.currentUser.username,
+      type: 'video_watch',
+      itemId: reel.id,
+      targetUserId: reel.creatorUsername,
+      watchPercent: 0.75,
+    );
     final client = SupabaseConfig.client;
     if (client != null) {
       client.from('reels').update({'views_count': reel.viewsCount}).eq('id', reel.id).then((_) {}, onError: (_) {});
@@ -551,6 +579,12 @@ class ReelService {
     }
 
     _saveLikedReels();
+    WadiqApiService.instance.sendRecommendationSignal(
+      userId: AuthService.instance.currentUser.username,
+      type: reel.isLiked ? 'like' : 'unlike',
+      itemId: reel.id,
+      targetUserId: reel.creatorUsername,
+    );
     WadiqApiService.instance.logTelegramEvent(
       channelKey: TelegramStorageChannels.reelsLikesAndViews,
       summary: reel.isLiked ? 'إعجاب بريلز' : 'إلغاء إعجاب بريلز',

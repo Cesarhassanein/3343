@@ -10,6 +10,7 @@ const tokenManager = require('../auth/token_manager');
 const socialManager = require('../social/social_manager');
 const chatManager = require('../chat/chat_manager');
 const adminManager = require('../admin/admin_manager');
+const recBridge = require('../recommendations/rec_bridge');
 const supabaseAdmin = require('../database/supabase_admin');
 const config = require('../config');
 const {
@@ -1056,6 +1057,78 @@ class ApiRouter {
           sendJson(res, 200, { ok: true, post: Array.isArray(inserted) ? inserted[0] : inserted });
         } catch (err) {
           sendJson(res, 400, { ok: false, error: err.message });
+        }
+        return true;
+      }
+
+      // 14d. Wadiq Recommendation Engine Endpoints
+      if (pathname === '/api/recommendations/posts' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const engine = await recBridge.syncFromSupabaseIfNeeded();
+        const viewerId = String(body.viewerId || '').replace(/^@/, '').trim().toLowerCase();
+        if (viewerId && !engine.store.getUser(viewerId)) {
+          engine.upsertUser({ id: viewerId, username: viewerId, fullName: viewerId });
+        }
+        const feed = engine.getPostsFeed({
+          viewerId: viewerId || null,
+          limit: Number(body.limit || 40),
+          offset: Number(body.offset || 0),
+          seenIds: Array.isArray(body.seenIds) ? body.seenIds : [],
+        });
+        sendJson(res, 200, { ok: true, ...feed });
+        return true;
+      }
+
+      if (pathname === '/api/recommendations/reels' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const engine = await recBridge.syncFromSupabaseIfNeeded();
+        const viewerId = String(body.viewerId || '').replace(/^@/, '').trim().toLowerCase();
+        if (viewerId && !engine.store.getUser(viewerId)) {
+          engine.upsertUser({ id: viewerId, username: viewerId, fullName: viewerId });
+        }
+        const feed = engine.getReelsFeed({
+          viewerId: viewerId || null,
+          limit: Number(body.limit || 30),
+          offset: Number(body.offset || 0),
+          seenIds: Array.isArray(body.seenIds) ? body.seenIds : [],
+        });
+        sendJson(res, 200, { ok: true, ...feed });
+        return true;
+      }
+
+      if (pathname === '/api/recommendations/accounts' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const engine = await recBridge.syncFromSupabaseIfNeeded();
+        const viewerId = String(body.viewerId || '').replace(/^@/, '').trim().toLowerCase();
+        const suggestions = engine.getAccountSuggestions({
+          viewerId,
+          limit: Number(body.limit || 10),
+        });
+        sendJson(res, 200, { ok: true, suggestions });
+        return true;
+      }
+
+      if (pathname === '/api/recommendations/trending' && method === 'GET') {
+        const engine = await recBridge.syncFromSupabaseIfNeeded();
+        const viewerId = (parsedUrl.query.viewerId || '').toString().replace(/^@/, '').trim().toLowerCase() || null;
+        const limit = Number(parsedUrl.query.limit || 10);
+        const trending = engine.getTrending({ viewerId, limit });
+        sendJson(res, 200, { ok: true, ...trending });
+        return true;
+      }
+
+      if (pathname === '/api/recommendations/signal' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const engine = await recBridge.getEngine();
+        const userId = String(body.userId || '').replace(/^@/, '').trim().toLowerCase();
+        if (userId) {
+          if (!engine.store.getUser(userId)) {
+            engine.upsertUser({ id: userId, username: userId, fullName: userId });
+          }
+          const ev = engine.recordSignal({ ...body, userId });
+          sendJson(res, 200, { ok: true, event: ev });
+        } else {
+          sendJson(res, 400, { ok: false, error: 'userId required' });
         }
         return true;
       }
