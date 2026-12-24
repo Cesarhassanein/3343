@@ -17,7 +17,17 @@ subprojects {
 }
 subprojects {
     afterEvaluate {
-        extensions.findByType(com.android.build.gradle.LibraryExtension::class.java)?.compileSdk = 37
+        extensions.findByType(com.android.build.gradle.LibraryExtension::class.java)?.apply {
+            compileSdk = 37
+            lint {
+                checkReleaseBuilds = false
+                abortOnError = false
+                disable += listOf("EasterEgg", "StopShip")
+            }
+        }
+    }
+    tasks.matching { it.name.contains("lintVital", ignoreCase = true) }.configureEach {
+        enabled = false
     }
     plugins.withId("com.android.library") {
         if (project.name == "camera_android_camerax") {

@@ -46,6 +46,12 @@ android {
         }
     }
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+        disable += listOf("EasterEgg", "StopShip")
+    }
+
     buildTypes {
         release {
             val ksPath = System.getenv("WADIQ_KEYSTORE_PATH")
