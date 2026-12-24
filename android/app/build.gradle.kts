@@ -28,11 +28,28 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("WADIQ_KEYSTORE_PATH")
+            if (ksPath != null && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("WADIQ_KEYSTORE_PASS") ?: "wadiq_release_2026"
+                keyAlias = System.getenv("WADIQ_KEY_ALIAS") ?: "wadiq"
+                keyPassword = System.getenv("WADIQ_KEY_PASS") ?: "wadiq_release_2026"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            val ksPath = System.getenv("WADIQ_KEYSTORE_PATH")
+            signingConfig = if (ksPath != null && file(ksPath).exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

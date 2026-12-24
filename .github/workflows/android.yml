@@ -36,6 +36,25 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Prepare release signing keystore
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > /tmp/wadiq-release.jks
+            echo "WADIQ_KEYSTORE_PATH=/tmp/wadiq-release.jks" >> $GITHUB_ENV
+            echo "WADIQ_KEYSTORE_PASS=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+            echo "WADIQ_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS || 'wadiq' }}" >> $GITHUB_ENV
+            echo "WADIQ_KEY_PASS=${{ secrets.ANDROID_KEY_PASSWORD }}" >> $GITHUB_ENV
+          else
+            keytool -genkeypair -v -keystore /tmp/wadiq-release.jks \
+              -alias wadiq -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass wadiq_release_2026 -keypass wadiq_release_2026 \
+              -dname "CN=Wadiq, OU=App, O=Wadiq, L=Baghdad, C=IQ"
+            echo "WADIQ_KEYSTORE_PATH=/tmp/wadiq-release.jks" >> $GITHUB_ENV
+            echo "WADIQ_KEYSTORE_PASS=wadiq_release_2026" >> $GITHUB_ENV
+            echo "WADIQ_KEY_ALIAS=wadiq" >> $GITHUB_ENV
+            echo "WADIQ_KEY_PASS=wadiq_release_2026" >> $GITHUB_ENV
+          fi
+
       - name: Build release APK
         run: flutter build apk --release
 
