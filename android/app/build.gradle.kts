@@ -40,6 +40,12 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             val ksPath = System.getenv("WADIQ_KEYSTORE_PATH")
